@@ -11,6 +11,7 @@ import { showDemoSections } from "@/lib/demo-sections";
 import { filmFacts, filmTags, heroTags, originalLine } from "@/lib/film-detail";
 import { heroThumbs, pickHero, platformTag, thumbInfo } from "@/lib/home";
 import { avatarLetter, navItems } from "@/lib/nav";
+import { reviewStatusLabel, roleBadge, splitMyReviews } from "@/lib/profile";
 import { episodeLine, groupByKind, parseTab, progressOf, viewHref, WL_TABS, WL_VIEWS } from "@/lib/watchlist";
 import { LIST_PAGES } from "@/lib/list-pages";
 import { parseReviewParams, REVIEW_CATEGORIES, reviewHref } from "@/lib/review-page";
@@ -579,5 +580,28 @@ describe("tab Tất cả của watchlist (T37)", () => {
     expect(viewHref("watching")).toBe("/watchlist");
     expect(viewHref("all")).toBe("/watchlist?tab=all");
     expect(viewHref("want")).toBe("/watchlist?tab=want");
+  });
+});
+
+describe("trang cá nhân (T39)", () => {
+  it("huy hiệu vai trò: bốn vai, vai lạ về Thành viên", () => {
+    expect(roleBadge("viewer")).toEqual({ icon: "👤", label: "Thành viên" });
+    expect(roleBadge("reviewer").label).toBe("Reviewer");
+    expect(roleBadge("partner").label).toBe("Đối tác");
+    expect(roleBadge("admin")).toEqual({ icon: "🛡️", label: "Quản trị" });
+    expect(roleBadge("la")).toEqual({ icon: "👤", label: "Thành viên" });
+    expect(roleBadge(null).label).toBe("Thành viên");
+  });
+  it("nhãn trạng thái bài: chỉ bài bị ẩn có nhãn", () => {
+    expect(reviewStatusLabel("published")).toBeNull();
+    expect(reviewStatusLabel("hidden")).toBe("Đang bị ẩn");
+    expect(reviewStatusLabel("khac")).toBeNull();
+  });
+  it("tách bài viết và điểm chấm không kèm bài", () => {
+    const row = (id: string, has: boolean) => ({ id, has_content: has });
+    const { written, rated } = splitMyReviews([row("a", true), row("b", false), row("c", true), row("d", false)]);
+    expect(written.map((r) => r.id)).toEqual(["a", "c"]);
+    expect(rated).toBe(2);
+    expect(splitMyReviews([])).toEqual({ written: [], rated: 0 });
   });
 });

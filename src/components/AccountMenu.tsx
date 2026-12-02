@@ -30,6 +30,9 @@ export function AccountMenu({ user }: { user: SessionUser }) {
     >
       {(close) => (
         <>
+          <Link role="menuitem" href="/ca-nhan" className={MENU_ITEM} onClick={close}>
+            Trang cá nhân
+          </Link>
           <Link role="menuitem" href="/watchlist" className={MENU_ITEM} onClick={close}>
             Watchlist
           </Link>

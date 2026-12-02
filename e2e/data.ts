@@ -2,7 +2,7 @@
 import { randomUUID } from "node:crypto";
 
 const FILM_SLUG = /^e2e-[0-9a-f]{8}$/;
-const USER_EMAIL = /^e2e-[0-9a-f]{8}(-admin|-pw|-rt)?@example\.com$/;
+const USER_EMAIL = /^e2e-[0-9a-f]{8}(-admin|-pw|-rt|-pf[1-5])?@example\.com$/;
 const STALE_MS = 60 * 60 * 1000;
 
 export interface TestData {
@@ -104,8 +104,8 @@ export async function createTestData(runId: string): Promise<TestData> {
   return { email, password, userId: user.id, filmId: film.id, filmSlug, optionId: option.id, watchUrl, runId, admin, reset };
 }
 
-/** Tài khoản thường thêm cho một kịch bản riêng; tag chỉ gồm -pw hoặc -rt để removeRun dọn được. */
-export async function extraUser(runId: string, tag: "pw" | "rt") {
+/** Tài khoản thường thêm cho một kịch bản riêng; tag chỉ gồm -pw, -rt hoặc -pf1 đến -pf5 để removeRun dọn được. */
+export async function extraUser(runId: string, tag: "pw" | "rt" | "pf1" | "pf2" | "pf3" | "pf4" | "pf5") {
   const email = `e2e-${runId}-${tag}@example.com`;
   const password = randomUUID();
   const { id } = await call<{ id: string }>("POST", "/auth/v1/admin/users", { email, password, email_confirm: true });
@@ -131,6 +131,11 @@ export async function seedReview(authorId: string, filmId: string, title: string
     content,
   });
   return review.slug;
+}
+
+/** Ẩn bài như quản trị (để thử trang cá nhân hiện bài bị ẩn). */
+export async function hideReview(slug: string): Promise<void> {
+  await call("PATCH", `/rest/v1/reviews?slug=eq.${slug}&select=id`, { status: "hidden" });
 }
 
 /** Dữ liệu do global-setup tạo, truyền sang tiến trình chạy test qua biến môi trường. */

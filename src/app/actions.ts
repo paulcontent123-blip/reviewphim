@@ -227,3 +227,11 @@ export async function setWatchlist(filmId: string, state: WatchlistState | null)
   revalidatePath("/watchlist");
   return { ok: true };
 }
+
+/** Đặt tên hiển thị từ trang cá nhân; dùng đúng luật của saveDisplayName (định dạng, trùng, tên cấm, chỉ một lần). */
+export async function setDisplayNameForm(_prev: ActionState, form: FormData): Promise<ActionState> {
+  if (!hasSupabase) return NOT_READY;
+  const res = await saveDisplayName(String(form.get("display_name") ?? ""));
+  if (res.ok) revalidatePath("/ca-nhan");
+  return res;
+}
