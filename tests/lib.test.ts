@@ -8,6 +8,7 @@ import { fullReview } from "@/lib/premium";
 import { callbackDestination, CONFIRM_FAILED_MESSAGE, CONFIRMED_MESSAGE } from "@/lib/auth-callback";
 import { isAuthPath } from "@/lib/auth-pages";
 import { showDemoSections } from "@/lib/demo-sections";
+import { filmFacts, filmTags, heroTags, originalLine } from "@/lib/film-detail";
 import { heroThumbs, pickHero, platformTag, thumbInfo } from "@/lib/home";
 import { LIST_PAGES } from "@/lib/list-pages";
 import { parseReviewParams, REVIEW_CATEGORIES, reviewHref } from "@/lib/review-page";
@@ -446,5 +447,54 @@ describe("ba ô phim ở ảnh lớn ưu tiên banner (T31)", () => {
   it("vẫn không lặp phim ở ảnh lớn", () => {
     const hero = film("h", "banner");
     expect(heroThumbs(hero, [hero, film("b1", "banner")]).map((f) => f.id)).toEqual(["b1"]);
+  });
+});
+
+describe("trang chi tiết phim theo demo (T32)", () => {
+  const film = (extra: Partial<(typeof FILMS)[number]>) => ({ ...FILMS[0], ...extra });
+  it("ô thông tin: đủ dữ liệu", () => {
+    expect(filmFacts(film({ director: "Lê Hoàng", year: 2026, country: "Việt Nam", total_episodes: 1 }))).toEqual([
+      { label: "Đạo diễn", value: "Lê Hoàng" },
+      { label: "Năm", value: 2026, href: "/nam/2026" },
+      { label: "Quốc gia", value: "Việt Nam" },
+    ]);
+  });
+  it("ô thông tin: phim bộ có thêm số tập, ô thiếu dữ liệu thì ẩn", () => {
+    expect(filmFacts(film({ director: null, year: null, country: "Hàn Quốc", total_episodes: 16 }))).toEqual([
+      { label: "Quốc gia", value: "Hàn Quốc" },
+      { label: "Số tập", value: 16 },
+    ]);
+    expect(filmFacts(film({ director: null, year: null, country: null, total_episodes: null }))).toEqual([]);
+  });
+  it("thẻ ở đầu trang: tối đa 3 thể loại, năm, số tập khi là phim bộ", () => {
+    const tags = heroTags(film({ genres: ["Hài", "Bí ẩn", "Giật gân", "Hành động"], year: 2026, total_episodes: 12 }));
+    expect(tags.genres.map((g) => g.name)).toEqual(["Hài", "Bí ẩn", "Giật gân"]);
+    expect(tags.extra).toEqual(["2026", "12 tập"]);
+  });
+  it("thẻ ở đầu trang: bỏ thể loại lạ và phần thiếu", () => {
+    const tags = heroTags(film({ genres: ["Không có thể loại này"], year: null, total_episodes: 1 }));
+    expect(tags.genres).toEqual([]);
+    expect(tags.extra).toEqual([]);
+    expect(heroTags(film({ genres: null })).genres).toEqual([]);
+  });
+});
+
+describe("trang phim: dòng tên gốc và Tags (T33)", () => {
+  const f = (extra: Partial<(typeof FILMS)[number]>) => ({ ...FILMS[0], ...extra });
+  it("dòng tên gốc: đủ, thiếu năm, thiếu quốc gia", () => {
+    expect(originalLine(f({ title: "A", original_title: "B", year: 2026, country: "Nhật Bản" }))).toBe("B (2026) · Nhật Bản");
+    expect(originalLine(f({ title: "A", original_title: "B", year: null, country: "Nhật Bản" }))).toBe("B · Nhật Bản");
+    expect(originalLine(f({ title: "A", original_title: "B", year: 2026, country: null }))).toBe("B (2026)");
+  });
+  it("dòng tên gốc: không có tên gốc khác thì không hiện", () => {
+    expect(originalLine(f({ title: "A", original_title: "a ", year: 2026, country: "Nhật Bản" }))).toBeNull();
+    expect(originalLine(f({ title: "A", original_title: null }))).toBeNull();
+  });
+  it("Tags: thể loại hợp lệ và năm thành liên kết, bỏ phần thiếu", () => {
+    expect(filmTags(f({ genres: ["Hành động", "Không có này"], year: 2026 }))).toEqual([
+      { label: "#Hànhđộng", href: "/the-loai/hanh-dong" },
+      { label: "#2026", href: "/nam/2026" },
+    ]);
+    expect(filmTags(f({ genres: null, year: null }))).toEqual([]);
   });
 });

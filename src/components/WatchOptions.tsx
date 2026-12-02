@@ -18,10 +18,10 @@ export function WatchOptions({ options }: { options: WatchOption[] }) {
             >
               <span
                 aria-hidden
-                className="flex h-9 w-9 items-center justify-center rounded-lg text-sm font-bold text-white"
+                className="flex h-9 w-9 items-center justify-center rounded-[7px] text-[11px] font-bold text-white"
                 style={{ background: PLATFORMS[o.platform].color }}
               >
-                {PLATFORMS[o.platform].name[0]}
+                {PLATFORMS[o.platform].short}
               </span>
               <span className="min-w-0 flex-1">
                 <span className="block text-sm font-semibold">{PLATFORMS[o.platform].name}</span>
