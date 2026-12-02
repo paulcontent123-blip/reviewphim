@@ -10,6 +10,8 @@ import { isAuthPath } from "@/lib/auth-pages";
 import { showDemoSections } from "@/lib/demo-sections";
 import { filmFacts, filmTags, heroTags, originalLine } from "@/lib/film-detail";
 import { heroThumbs, pickHero, platformTag, thumbInfo } from "@/lib/home";
+import { avatarLetter, navItems } from "@/lib/nav";
+import { episodeLine, groupByKind, parseTab, progressOf, viewHref, WL_TABS, WL_VIEWS } from "@/lib/watchlist";
 import { LIST_PAGES } from "@/lib/list-pages";
 import { parseReviewParams, REVIEW_CATEGORIES, reviewHref } from "@/lib/review-page";
 import { defaultRole, loginDestination } from "@/lib/login-role";
@@ -496,5 +498,86 @@ describe("trang phim: dòng tên gốc và Tags (T33)", () => {
       { label: "#2026", href: "/nam/2026" },
     ]);
     expect(filmTags(f({ genres: null, year: null }))).toEqual([]);
+  });
+});
+
+describe("watchlist (T34)", () => {
+  it("tab: mặc định Đang xem, nhận ba giá trị hợp lệ, bỏ giá trị lạ", () => {
+    expect(parseTab(undefined)).toBe("watching");
+    expect(parseTab("khac")).toBe("watching");
+    expect(parseTab(["want", "watched"])).toBe("watching");
+    expect(parseTab("want")).toBe("want");
+    expect(parseTab("watched")).toBe("watched");
+    expect(WL_TABS.map((t) => t.state)).toEqual(["watching", "want", "watched"]);
+  });
+  it("nhóm: phim bộ trước, phim lẻ sau, nhóm rỗng ẩn", () => {
+    const item = (id: string, eps: number | null) => ({ state: "want" as const, film: { ...FILMS[0], id, total_episodes: eps } });
+    const groups = groupByKind([item("a", 1), item("b", 16), item("c", null), item("d", 2)]);
+    expect(groups.map((g) => [g.title, g.items.map((i) => i.film.id)])).toEqual([
+      ["Phim bộ", ["b", "d"]],
+      ["Phim lẻ", ["a", "c"]],
+    ]);
+    expect(groupByKind([item("a", 1)]).map((g) => g.title)).toEqual(["Phim lẻ"]);
+    expect(groupByKind([])).toEqual([]);
+  });
+  it("tiến độ: chỉ phim bộ có tập đã xem; giới hạn trong tổng số tập", () => {
+    expect(progressOf(24, 16)).toEqual({ done: 16, total: 24, percent: 67 });
+    expect(progressOf(24, 99)).toEqual({ done: 24, total: 24, percent: 100 });
+    expect(progressOf(24, 0)).toBeNull();
+    expect(progressOf(24, undefined)).toBeNull();
+    expect(progressOf(1, 1)).toBeNull();
+    expect(progressOf(null, 3)).toBeNull();
+  });
+});
+
+describe("thanh menu theo demo (T35)", () => {
+  it("mục menu: chỉ mục có trang thật, đúng thứ tự demo", () => {
+    expect(navItems(false).map((i) => i.href)).toEqual(["/", "/review", "/watchlist"]);
+  });
+  it("mục Tin tức chỉ hiện ở bản xem trước, nằm sau Trang chủ", () => {
+    expect(navItems(true).map((i) => i.href)).toEqual(["/", "/tin-tuc", "/review", "/watchlist"]);
+  });
+  it("chỉ Trang chủ so khớp đúng đường dẫn", () => {
+    expect(navItems(false).filter((i) => i.exact).map((i) => i.href)).toEqual(["/"]);
+  });
+  it("chữ cái đầu của ảnh tài khoản: tên, rồi email, rồi dấu hỏi", () => {
+    expect(avatarLetter("phương Anh", "a@b.vn")).toBe("P");
+    expect(avatarLetter(null, "minh@b.vn")).toBe("M");
+    expect(avatarLetter("  ", "minh@b.vn")).toBe("M");
+    expect(avatarLetter(null, null)).toBe("?");
+    expect(avatarLetter("Đạt", null)).toBe("Đ");
+  });
+});
+
+describe("watchlist theo demo (T36)", () => {
+  it("tab có biểu tượng riêng, không trùng nhau", () => {
+    const icons = WL_TABS.map((t) => t.icon);
+    expect(icons).toEqual(["▶", "🔖", "✓"]);
+    expect(new Set(icons).size).toBe(3);
+  });
+  it("dòng tập: Tập đã xem/tổng cho phim bộ có tiến độ, ngược lại rỗng", () => {
+    expect(episodeLine(24, 16)).toBe("Tập 16/24");
+    expect(episodeLine(24, 99)).toBe("Tập 24/24");
+    expect(episodeLine(24, 0)).toBeNull();
+    expect(episodeLine(1, 1)).toBeNull();
+    expect(episodeLine(null, undefined)).toBeNull();
+  });
+});
+
+describe("tab Tất cả của watchlist (T37)", () => {
+  it("tab: Tất cả đứng đầu, rồi ba trạng thái", () => {
+    expect(WL_VIEWS.map((v) => v.view)).toEqual(["all", "watching", "want", "watched"]);
+    expect(WL_VIEWS[0].label).toBe("Tất cả");
+  });
+  it("parseTab nhận all; vẫn mặc định Đang xem; giá trị lạ hay lặp lại về mặc định", () => {
+    expect(parseTab("all")).toBe("all");
+    expect(parseTab(undefined)).toBe("watching");
+    expect(parseTab(["all", "want"])).toBe("watching");
+    expect(parseTab("ALL")).toBe("watching");
+  });
+  it("địa chỉ tab: Đang xem là /watchlist, tab khác có ?tab=", () => {
+    expect(viewHref("watching")).toBe("/watchlist");
+    expect(viewHref("all")).toBe("/watchlist?tab=all");
+    expect(viewHref("want")).toBe("/watchlist?tab=want");
   });
 });

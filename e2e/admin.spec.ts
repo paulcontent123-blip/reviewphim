@@ -1,12 +1,14 @@
 import { expect, test } from "@playwright/test";
 import { rows, seedReview, testData } from "./data";
-import { signIn } from "./session";
+import { openAccountMenu, signIn } from "./session";
 
 test("khách và người thường không vào được trang quản trị", async ({ page }) => {
   await page.goto("/admin/phim");
   await expect(page).toHaveURL(/\/dang-nhap\?next=/);
   await signIn(page, testData(), "/");
-  await expect(page.getByRole("link", { name: "Quản trị" })).toHaveCount(0);
+  await openAccountMenu(page);
+  await expect(page.getByRole("menuitem", { name: "Watchlist" })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Quản trị" })).toHaveCount(0);
   const response = await page.goto("/admin/phim");
   expect(response?.status()).toBe(404);
   await expect(page.getByRole("heading", { name: "Không tìm thấy trang" })).toBeVisible();

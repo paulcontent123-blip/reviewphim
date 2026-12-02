@@ -16,7 +16,7 @@ test("tài khoản thường chọn User: vào trang đã định", async ({ pag
   await page.goto("/dang-nhap?next=%2F");
   await submit(page, testData(), "User");
   await expect(page).toHaveURL("/");
-  await expect(page.getByRole("button", { name: "Đăng xuất" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Tài khoản" })).toBeVisible();
 });
 
 test("tài khoản thường chọn Admin: bị từ chối và đăng xuất", async ({ page }) => {
@@ -24,10 +24,10 @@ test("tài khoản thường chọn Admin: bị từ chối và đăng xuất", 
   await submit(page, testData(), "Admin");
   await expect(page.locator("form").getByRole("alert")).toHaveText("Tài khoản này không có quyền quản trị. Hãy chọn User.");
   await expect(page).toHaveURL("/dang-nhap");
-  // Đã đăng xuất: ở trang chủ vẫn thấy nút Đăng nhập, không có nút Đăng xuất.
+  // Đã đăng xuất: ở trang chủ vẫn thấy nút Đăng nhập, không có nút tài khoản.
   await page.goto("/");
   await expect(page.getByRole("link", { name: "Đăng nhập", exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Đăng xuất" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Tài khoản" })).toHaveCount(0);
   expect((await page.goto("/admin"))?.url()).toContain("/dang-nhap");
 });
 

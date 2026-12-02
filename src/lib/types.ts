@@ -89,3 +89,13 @@ export interface ReviewQuery {
   sort?: "new" | "likes" | "score";
   limit?: number;
 }
+
+export type WatchlistState = "want" | "watching" | "watched";
+/** Tab của trang Watchlist: một trạng thái hoặc tất cả. */
+export type WatchlistView = WatchlistState | "all";
+
+/** Một dòng Watchlist của người dùng kèm phim. */
+export interface WatchlistItem {
+  state: WatchlistState;
+  film: Film;
+}

@@ -1,0 +1,27 @@
+export interface NavItem {
+  href: string;
+  label: string;
+  /** Chỉ đúng đường dẫn này mới tô nổi (Trang chủ). */
+  exact?: boolean;
+  /** Mục chưa có chức năng thật, chỉ hiện ở máy local và bản xem trước (T28). */
+  demoOnly?: boolean;
+}
+
+/**
+ * Mục menu theo thứ tự của demo, chỉ gồm mục có trang thật. Lịch chiếu, Cộng đồng, Watch Party, Hợp tác
+ * chưa có chức năng (T35): khi có thì thêm vào đây.
+ */
+const ITEMS: NavItem[] = [
+  { href: "/", label: "Trang chủ", exact: true },
+  { href: "/tin-tuc", label: "Tin tức", demoOnly: true },
+  { href: "/review", label: "Review" },
+  { href: "/watchlist", label: "Watchlist" },
+];
+
+export const navItems = (showDemo: boolean): NavItem[] => ITEMS.filter((i) => showDemo || !i.demoOnly);
+
+/** Chữ cái đầu viết hoa cho ảnh tròn của tài khoản: tên hiển thị, thiếu thì email, thiếu cả hai thì "?". */
+export function avatarLetter(displayName: string | null | undefined, email: string | null | undefined): string {
+  const source = displayName?.trim() || email?.trim();
+  return source ? [...source][0].toUpperCase() : "?";
+}

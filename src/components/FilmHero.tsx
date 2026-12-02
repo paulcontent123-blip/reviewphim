@@ -4,16 +4,20 @@ import { heroTags, originalLine } from "@/lib/film-detail";
 import type { FilmDetail } from "@/lib/types";
 import { Poster } from "./Poster";
 import { ShareButton } from "./ShareButton";
+import { WatchlistButton } from "./WatchlistButton";
 
 /** Đầu trang phim tràn chiều rộng, theo demo: nền tối, banner mờ, poster góc dưới trái. */
 export function FilmHero({ film, hasTrailer }: { film: FilmDetail; hasTrailer: boolean }) {
   const original = originalLine(film);
   const tags = heroTags(film);
   return (
-    <section className="relative flex min-h-[400px] items-end overflow-hidden bg-[#0a0a14] text-white">
-      {film.backdrop_url && <Image src={film.backdrop_url} alt="" fill priority sizes="100vw" className="pointer-events-none object-cover opacity-35" />}
-      <div className="absolute inset-0 bg-[linear-gradient(to_right,rgba(10,10,20,.99)_24%,rgba(10,10,20,.5)_60%,transparent)]" />
-      <div className="absolute inset-0 bg-[linear-gradient(to_top,rgba(10,10,20,.97)_0%,transparent_55%)]" />
+    <section className="relative flex min-h-[400px] items-end bg-[#0a0a14] text-white">
+      {/* Ảnh nền cắt trong khung riêng để menu Watchlist (thả xuống) không bị cắt theo. */}
+      <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
+        {film.backdrop_url && <Image src={film.backdrop_url} alt="" fill priority sizes="100vw" className="object-cover opacity-35" />}
+        <div className="absolute inset-0 bg-[linear-gradient(to_right,rgba(10,10,20,.99)_24%,rgba(10,10,20,.5)_60%,transparent)]" />
+        <div className="absolute inset-0 bg-[linear-gradient(to_top,rgba(10,10,20,.97)_0%,transparent_55%)]" />
+      </div>
       <div className="relative mx-auto flex w-full max-w-page items-end gap-4 px-4 pb-6 pt-24 sm:gap-6 sm:px-5 sm:pb-8">
         <div className="relative aspect-[27/40] w-[84px] shrink-0 overflow-hidden rounded-lg shadow-lg sm:w-[108px]">
           <Poster src={film.poster_url} title={film.title} priority />
@@ -61,6 +65,7 @@ export function FilmHero({ film, hasTrailer }: { film: FilmDetail; hasTrailer: b
                 ▷ Trailer
               </a>
             )}
+            <WatchlistButton filmId={film.id} />
             <ShareButton title={film.title} />
           </div>
         </div>

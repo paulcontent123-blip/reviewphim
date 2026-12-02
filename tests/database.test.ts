@@ -36,7 +36,7 @@ const name = (uid: string, value: string) => db.query("update profiles set displ
 beforeAll(async () => {
   db = new PGlite();
   await db.exec(SUPABASE_STUB);
-  for (const f of ["0001_techspec", "0002_phase1", "0003_review_moderation", "0004_content_switch", "0005_display_name", "0006_premium", "0007_admin", "0008_no_self_like", "0009_review_feed_backdrop"]) {
+  for (const f of ["0001_techspec", "0002_phase1", "0003_review_moderation", "0004_content_switch", "0005_display_name", "0006_premium", "0007_admin", "0008_no_self_like", "0009_review_feed_backdrop", "0010_watchlist"]) {
     await db.exec(readFileSync(`supabase/migrations/${f}.sql`, "utf8"));
   }
   await db.query("insert into auth.users values ($1), ($2)", [A, B]);
@@ -768,5 +768,67 @@ describe("dữ liệu riêng tư", () => {
     await db.query("delete from auth.users where id = $1", [A]);
     expect((await db.query("select 1 from reviews where author_id = $1", [A])).rows).toEqual([]);
     expect((await db.query("select user_id from affiliate_clicks")).rows).toEqual([{ user_id: null }]);
+  });
+});
+
+describe("watchlist (T34)", () => {
+  const WA = "41000000-0000-4000-8000-000000000000";
+  const WB = "42000000-0000-4000-8000-000000000000";
+  let wf: string;
+  const rowsOf = (uid: string) => user(uid, "select film_id, state from watchlist");
+
+  beforeAll(async () => {
+    const f = await db.query<{ id: string }>("insert into films (slug, title) values ('phim-watchlist', 'Phim Watchlist') returning id");
+    wf = f.rows[0].id;
+    await db.query("insert into auth.users values ($1), ($2)", [WA, WB]);
+  });
+  afterAll(async () => {
+    await db.query("delete from auth.users where id in ($1, $2)", [WA, WB]);
+    await db.query("delete from films where id = $1", [wf]);
+  });
+
+  it("khách không đọc, không ghi được", async () => {
+    await expect(anon("select * from watchlist")).rejects.toThrow(/permission denied/);
+    await expect(anon("insert into watchlist (user_id, film_id, state) values ($1, $2, 'want')", [WA, wf])).rejects.toThrow(/permission denied/);
+  });
+
+  it("người dùng thêm, đổi, xóa được dòng của mình", async () => {
+    await user(WA, "insert into watchlist (user_id, film_id, state) values ($1, $2, 'want')", [WA, wf]);
+    expect(await rowsOf(WA)).toEqual([{ film_id: wf, state: "want" }]);
+    expect(await user(WA, "update watchlist set state = 'watching' where film_id = $1 returning state", [wf])).toEqual([{ state: "watching" }]);
+    expect(await user(WA, "delete from watchlist where film_id = $1 returning film_id", [wf])).toHaveLength(1);
+    expect(await rowsOf(WA)).toEqual([]);
+  });
+
+  it("không đọc, không sửa, không xóa được dòng của người khác", async () => {
+    await user(WA, "insert into watchlist (user_id, film_id, state) values ($1, $2, 'want')", [WA, wf]);
+    expect(await rowsOf(WB)).toEqual([]);
+    expect(await user(WB, "update watchlist set state = 'watched' where film_id = $1 returning state", [wf])).toEqual([]);
+    expect(await user(WB, "delete from watchlist where film_id = $1 returning film_id", [wf])).toEqual([]);
+    expect(await rowsOf(WA)).toEqual([{ film_id: wf, state: "want" }]);
+  });
+
+  it("không thêm giùm người khác", async () => {
+    await expect(user(WB, "insert into watchlist (user_id, film_id, state) values ($1, $2, 'want')", [WA, wf])).rejects.toThrow(/row-level security/);
+  });
+
+  it("không chuyển dòng sang người khác khi sửa", async () => {
+    await expect(user(WA, "update watchlist set user_id = $1 where film_id = $2", [WB, wf])).rejects.toThrow();
+  });
+
+  it("trạng thái ngoài ba giá trị bị từ chối; mỗi người một dòng mỗi phim", async () => {
+    await expect(user(WB, "insert into watchlist (user_id, film_id, state) values ($1, $2, 'khac')", [WB, wf])).rejects.toThrow(/state/);
+    await user(WB, "insert into watchlist (user_id, film_id, state) values ($1, $2, 'watched')", [WB, wf]);
+    await expect(user(WB, "insert into watchlist (user_id, film_id, state) values ($1, $2, 'want')", [WB, wf])).rejects.toThrow(/duplicate|unique/);
+  });
+
+  it("xóa phim hoặc xóa tài khoản thì xóa dòng theo", async () => {
+    const f2 = await db.query<{ id: string }>("insert into films (slug, title) values ('phim-watchlist-2', 'Phim 2') returning id");
+    await user(WA, "insert into watchlist (user_id, film_id, state) values ($1, $2, 'want')", [WA, f2.rows[0].id]);
+    await db.query("delete from films where id = $1", [f2.rows[0].id]);
+    expect((await db.query("select 1 from watchlist where film_id = $1", [f2.rows[0].id])).rows).toEqual([]);
+    await db.query("delete from auth.users where id = $1", [WB]);
+    expect((await db.query("select 1 from watchlist where user_id = $1", [WB])).rows).toEqual([]);
+    await db.query("insert into auth.users values ($1)", [WB]);
   });
 });

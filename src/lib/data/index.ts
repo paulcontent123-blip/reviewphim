@@ -16,7 +16,7 @@ export function usingSample(): boolean {
   return true;
 }
 
-const FILM_COLUMNS =
+export const FILM_COLUMNS =
   "id,slug,title,original_title,poster_url,backdrop_url,genres,year,country,imdb_score,site_score,vote_count,director,synopsis,trailer_url,status,total_episodes,updated_at";
 
 function unwrap<T>(res: { data: T | null; error: { message: string } | null }): T {

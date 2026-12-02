@@ -7,6 +7,8 @@ import { nameFormatError, nameSaveError, normalizeName } from "@/lib/display-nam
 import { hasSupabase } from "@/lib/env";
 import { sessionClient } from "@/lib/supabase/server";
 import { isUuid } from "@/lib/text";
+import type { WatchlistState } from "@/lib/types";
+import { isWatchlistState } from "@/lib/watchlist";
 
 export interface ActionState {
   error?: string;
@@ -189,5 +191,39 @@ export async function toggleLike(reviewId: string, reviewSlug: string, like: boo
     return FAILED;
   }
   if (validSlug(reviewSlug)) revalidatePath(`/review/${reviewSlug}`);
+  return { ok: true };
+}
+
+/** Đặt trạng thái Watchlist của người đăng nhập cho một phim; state null là bỏ khỏi Watchlist. */
+export async function setWatchlist(filmId: string, state: WatchlistState | null): Promise<ActionState> {
+  if (!hasSupabase) return NOT_READY;
+  if (!isUuid(filmId) || (state !== null && !isWatchlistState(state))) return FAILED;
+  const db = await sessionClient();
+  const { data } = await db.auth.getUser();
+  if (!data.user) return SIGN_IN;
+  const uid = data.user.id;
+  if (state === null) {
+    const { error } = await db.from("watchlist").delete().match({ user_id: uid, film_id: filmId });
+    if (error) {
+      console.error("setWatchlist.delete", error.message);
+      return FAILED;
+    }
+  } else {
+    // Sửa trước (chỉ cột state được phép sửa), chưa có dòng thì thêm.
+    const upd = await db.from("watchlist").update({ state }).match({ user_id: uid, film_id: filmId }).select("film_id");
+    if (upd.error) {
+      console.error("setWatchlist.update", upd.error.message);
+      return FAILED;
+    }
+    if (!upd.data?.length) {
+      const { error } = await db.from("watchlist").insert({ user_id: uid, film_id: filmId, state });
+      // 23505: hai lần bấm gần nhau, dòng đã được thêm.
+      if (error && error.code !== "23505") {
+        console.error("setWatchlist.insert", error.message);
+        return FAILED;
+      }
+    }
+  }
+  revalidatePath("/watchlist");
   return { ok: true };
 }

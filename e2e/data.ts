@@ -65,6 +65,7 @@ async function remove(match: (item: Item) => boolean): Promise<void> {
   for (const f of films) {
     if (!FILM_SLUG.test(f.slug) || !match({ name: f.slug, createdAt: f.created_at })) continue;
     await drop(`affiliate_clicks?film_id=eq.${f.id}`);
+    await drop(`watchlist?film_id=eq.${f.id}`);
     await drop(`reviews?film_id=eq.${f.id}`);
     await drop(`films?id=eq.${f.id}`);
   }
@@ -75,6 +76,7 @@ async function remove(match: (item: Item) => boolean): Promise<void> {
   for (const u of users) {
     if (!u.email || !USER_EMAIL.test(u.email) || !match({ name: u.email, createdAt: u.created_at })) continue;
     await drop(`affiliate_clicks?user_id=eq.${u.id}`);
+    await drop(`watchlist?user_id=eq.${u.id}`);
     await drop(`reviews?author_id=eq.${u.id}`);
     await call("DELETE", `/auth/v1/admin/users/${u.id}`);
   }
