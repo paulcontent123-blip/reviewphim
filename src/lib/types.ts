@@ -65,6 +65,8 @@ export interface Review {
   author_name: string;
   author_avatar_url: string | null;
   author_role: "viewer" | "reviewer" | "partner" | "admin";
+  /** Ảnh nền của phim, dùng làm ảnh bìa; chưa có ở view trước migration 0009. */
+  film_backdrop_url?: string | null;
   /** Khách chỉ được đọc đoạn trích; content lúc đó không phải toàn bài. */
   locked: boolean;
 }
@@ -74,7 +76,9 @@ export interface FilmQuery {
   genre?: string;
   year?: number;
   q?: string;
-  sort?: "new" | "score";
+  country?: string;
+  /** best, most: danh mục phim ở trang /review, không đòi ngưỡng đánh giá như Top 10. */
+  sort?: "new" | "score" | "votes" | "best" | "most";
   limit?: number;
 }
 
@@ -82,5 +86,6 @@ export interface ReviewQuery {
   filmId?: string;
   genre?: string;
   minScore?: number;
+  sort?: "new" | "likes" | "score";
   limit?: number;
 }

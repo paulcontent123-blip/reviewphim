@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
+import { DeleteReviewForm } from "@/components/DeleteReviewForm";
 import { ReviewForm, type ReviewDraft } from "@/components/ReviewForm";
 import { canPostContent, CONTENT_OFF_MESSAGE, HIDDEN_NOTICE } from "@/lib/content";
 import { getFilm, usingSample } from "@/lib/data";
@@ -19,10 +20,16 @@ export default async function WriteReviewPage({ params }: { params: Promise<{ sl
     const db = await sessionClient();
     // Kiểm tra trước khi bắt đăng nhập: công tắc tắt thì đăng nhập cũng không viết được.
     if (!(await canPostContent(db))) {
+      // Công tắc tắt vẫn cho người đã có bài tự xóa (T13).
+      const viewer = await currentUser();
+      const { data } = viewer ? await db.rpc("my_review", { film: film.id }).maybeSingle() : { data: null };
+      const old = data as { content: string | null; status: string } | null;
+      const deletable = Boolean(old?.content) && old?.status !== "hidden";
       return (
         <div className="wrap max-w-3xl">
           <h1 className="mb-4 font-display text-2xl font-bold">Viết review: {film.title}</h1>
           <p className="card p-6 text-sm text-fg2">{CONTENT_OFF_MESSAGE}</p>
+          {deletable && <DeleteReviewForm filmId={film.id} filmSlug={film.slug} />}
         </div>
       );
     }
@@ -48,6 +55,7 @@ export default async function WriteReviewPage({ params }: { params: Promise<{ sl
         </p>
       )}
       <ReviewForm filmId={film.id} filmSlug={film.slug} draft={draft} hidden={hidden} askName={askName} />
+      {draft?.content && !hidden && <DeleteReviewForm filmId={film.id} filmSlug={film.slug} />}
     </div>
   );
 }

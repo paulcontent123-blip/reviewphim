@@ -1,15 +1,17 @@
 import Link from "next/link";
+import { STATUS_LABEL } from "@/lib/home";
 import type { Film } from "@/lib/types";
 import { Poster } from "./Poster";
 
 const BADGE = {
-  now_showing: { text: "Đang chiếu", color: "bg-crimson" },
-  coming_soon: { text: "Sắp chiếu", color: "bg-blue" },
-  streaming: { text: "Streaming", color: "bg-[#1f6e36]" },
+  now_showing: { text: STATUS_LABEL.now_showing, color: "bg-crimson" },
+  coming_soon: { text: STATUS_LABEL.coming_soon, color: "bg-blue" },
+  streaming: { text: STATUS_LABEL.streaming, color: "bg-[#1f6e36]" },
 } as const;
 
-export function FilmCard({ film }: { film: Film }) {
-  const badge = film.status && BADGE[film.status];
+/** topRank: nhãn "TOP n" thay cho nhãn trạng thái (khối Đang hot). */
+export function FilmCard({ film, topRank }: { film: Film; topRank?: number }) {
+  const badge = topRank ? { text: `TOP ${topRank}`, color: "bg-crimson" } : film.status && BADGE[film.status];
   return (
     <Link href={`/phim/${film.slug}`} className="group block w-[140px] shrink-0">
       <div className="relative aspect-[2/3] overflow-hidden rounded-lg border border-line bg-bg3">

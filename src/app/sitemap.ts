@@ -2,6 +2,8 @@ import type { MetadataRoute } from "next";
 import { listSitemap } from "@/lib/data";
 import { siteUrl } from "@/lib/env";
 import { GENRES } from "@/lib/genres";
+import { legalSitemapPaths } from "@/lib/legal";
+import { LIST_PAGES } from "@/lib/list-pages";
 
 export const revalidate = 3600;
 
@@ -16,5 +18,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     ...reviews.map((r) => ({ url: `${siteUrl}/review/${r.slug}`, lastModified: r.published_at, priority: 0.8 })),
     ...GENRES.map((g) => ({ url: `${siteUrl}/the-loai/${g.slug}`, priority: 0.5 })),
     ...years.map((y) => ({ url: `${siteUrl}/nam/${y}`, priority: 0.5 })),
+    ...Object.values(LIST_PAGES).map((p) => ({ url: `${siteUrl}${p.path}`, priority: 0.5 })),
+    // Chỉ khi văn bản pháp lý đã được duyệt (LEGAL_APPROVED).
+    ...legalSitemapPaths().map((path) => ({ url: `${siteUrl}${path}`, priority: 0.3 })),
   ];
 }

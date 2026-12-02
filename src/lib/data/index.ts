@@ -1,9 +1,10 @@
 import "server-only";
 import { cache } from "react";
 import { hasSupabase } from "@/lib/env";
+import { TOP_MIN_VOTES } from "@/lib/ranking";
 import { publicClient } from "@/lib/supabase/public";
 import { unaccent } from "@/lib/text";
-import type { Actor, Film, FilmDetail, FilmQuery, Review, ReviewQuery, WatchOption } from "@/lib/types";
+import type { Actor, Film, FilmDetail, FilmQuery, Platform, Review, ReviewQuery, WatchOption } from "@/lib/types";
 import { FILMS, REVIEWS, sampleFilms, sampleReviews } from "./sample";
 
 /** Chạy dữ liệu mẫu khi chưa cấu hình Supabase, trừ bản production trên Vercel. */
@@ -28,12 +29,19 @@ export async function listFilms(q: FilmQuery = {}): Promise<Film[]> {
   let query = publicClient().from("films").select(FILM_COLUMNS);
   if (q.status) query = query.eq("status", q.status);
   if (q.genre) query = query.contains("genres", [q.genre]);
+  if (q.country) query = query.eq("country", q.country);
   if (q.year) query = query.eq("year", q.year);
   if (q.q) query = query.ilike("search_text", `%${unaccent(q.q).replace(/[\\%_*]/g, " ").trim()}%`);
   query =
     q.sort === "score"
-      ? query.gt("vote_count", 0).order("site_score", { ascending: false }).order("vote_count", { ascending: false })
-      : query.order("year", { ascending: false, nullsFirst: false }).order("created_at", { ascending: false });
+      ? query.gte("vote_count", TOP_MIN_VOTES).order("site_score", { ascending: false }).order("vote_count", { ascending: false })
+      : q.sort === "votes"
+        ? query.gte("vote_count", TOP_MIN_VOTES).order("vote_count", { ascending: false }).order("site_score", { ascending: false })
+        : q.sort === "best"
+          ? query.order("site_score", { ascending: false, nullsFirst: false }).order("vote_count", { ascending: false })
+          : q.sort === "most"
+            ? query.order("vote_count", { ascending: false }).order("site_score", { ascending: false, nullsFirst: false })
+            : query.order("year", { ascending: false, nullsFirst: false }).order("created_at", { ascending: false });
   return unwrap<Film[]>(await query.limit(q.limit ?? 24));
 }
 
@@ -56,11 +64,26 @@ export async function hasWatchOptions(filmId: string): Promise<boolean> {
   return unwrap<{ id: string }[]>(res).length > 0;
 }
 
+/** Nền tảng xem phim của một phim (ảnh lớn trang chủ): có link xem hay không và tên nền tảng. */
+export async function listWatchPlatforms(filmId: string): Promise<Platform[]> {
+  if (usingSample()) return FILMS.find((f) => f.id === filmId)?.watch_options.map((o) => o.platform) ?? [];
+  const res = await publicClient().from("watch_options").select("platform").eq("film_id", filmId);
+  return unwrap<{ platform: Platform }[]>(res).map((o) => o.platform);
+}
+
 export async function getWatchOption(id: string): Promise<WatchOption | null> {
   if (usingSample()) return FILMS.flatMap((f) => f.watch_options).find((o) => o.id === id) ?? null;
   return unwrap<WatchOption | null>(
     await publicClient().from("watch_options").select("id,film_id,platform,url,type,quality,label").eq("id", id).maybeSingle(),
   );
+}
+
+/** Số bài review công khai (nhãn "N bài" ở trang /review). */
+export async function countReviews(): Promise<number> {
+  if (usingSample()) return REVIEWS.length;
+  const { count, error } = await publicClient().from("review_feed").select("id", { count: "exact", head: true });
+  if (error) throw new Error(`Supabase: ${error.message}`);
+  return count ?? 0;
 }
 
 export async function listReviews(q: ReviewQuery = {}): Promise<Review[]> {
@@ -69,7 +92,13 @@ export async function listReviews(q: ReviewQuery = {}): Promise<Review[]> {
   if (q.filmId) query = query.eq("film_id", q.filmId);
   if (q.genre) query = query.contains("film_genres", [q.genre]);
   if (q.minScore) query = query.gte("score", q.minScore);
-  return unwrap<Review[]>(await query.order("published_at", { ascending: false }).limit(q.limit ?? 20));
+  query =
+    q.sort === "likes"
+      ? query.order("likes", { ascending: false }).order("published_at", { ascending: false })
+      : q.sort === "score"
+        ? query.order("score", { ascending: false }).order("published_at", { ascending: false })
+        : query.order("published_at", { ascending: false });
+  return unwrap<Review[]>(await query.limit(q.limit ?? 20));
 }
 
 export const getReview = cache(async (slug: string): Promise<Review | null> => {

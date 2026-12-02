@@ -1,48 +1,58 @@
 import Link from "next/link";
+import { AppCta } from "@/components/AppCta";
+import { NewsCards, NewsList } from "@/components/DemoNews";
+import { FeaturedReviewCard } from "@/components/FeaturedReviewCard";
 import { FilmRow } from "@/components/FilmRow";
 import { HeroBanner } from "@/components/HeroBanner";
 import { RankingSidebar } from "@/components/RankingSidebar";
-import { ReviewCard } from "@/components/ReviewCard";
-import { hasWatchOptions, listFilms, listReviews } from "@/lib/data";
+import { SectionHeading } from "@/components/SectionHeading";
+import { WatchPlatforms } from "@/components/WatchPlatforms";
+import { listFilms, listReviews, listWatchPlatforms } from "@/lib/data";
+import { showDemoSections } from "@/lib/demo-sections";
 import { GENRES } from "@/lib/genres";
+import { heroThumbs, pickHero } from "@/lib/home";
+import { LIST_PAGES } from "@/lib/list-pages";
 
 export const revalidate = 300;
 
 export default async function HomePage() {
-  const [showing, soon, streaming, top, reviews] = await Promise.all([
+  const [showing, soon, streaming, top, hot, featured] = await Promise.all([
     listFilms({ status: "now_showing", limit: 12 }),
     listFilms({ status: "coming_soon", limit: 12 }),
     listFilms({ status: "streaming", limit: 12 }),
     listFilms({ sort: "score", limit: 10 }),
-    listReviews({ limit: 4 }),
+    listFilms({ sort: "votes", limit: 12 }),
+    listReviews({ sort: "likes", limit: 2 }),
   ]);
-  const hero = showing.find((f) => f.backdrop_url) ?? showing[0] ?? streaming[0] ?? soon[0];
-  const heroHasLinks = hero ? await hasWatchOptions(hero.id) : false;
+  const hero = pickHero(showing, streaming, soon);
+  const thumbs = heroThumbs(hero, showing, streaming, soon);
+  const heroPlatforms = hero ? await listWatchPlatforms(hero.id) : [];
+  // Khối mẫu (Tin tức, Tải app) chỉ ở máy local và bản xem trước, không lên bản chạy thật (T27).
+  const demo = showDemoSections();
+  const hasSidebar = top.length > 0 || demo;
 
   return (
     <div className="wrap">
-      {hero ? <HeroBanner film={hero} hasLinks={heroHasLinks} /> : <p className="card mb-8 p-6 text-sm text-fg2">Chưa có phim. Hãy chạy đồng bộ TMDB.</p>}
-      {/* Chưa phim nào có điểm thì không có Top 10, đừng chừa cột trống. */}
-      <div className={`grid gap-8 ${top.length ? "lg:grid-cols-[minmax(0,1fr)_300px]" : ""}`}>
+      {hero ? <HeroBanner film={hero} platforms={heroPlatforms} thumbs={thumbs} /> : <p className="card mb-8 p-6 text-sm text-fg2">Chưa có phim. Hãy chạy đồng bộ TMDB.</p>}
+      {/* Không có gì cho cột phụ thì không chừa cột trống. */}
+      <div className={`grid gap-8 ${hasSidebar ? "lg:grid-cols-[minmax(0,1fr)_284px]" : ""}`}>
         <div className="min-w-0">
-          <FilmRow title="Đang chiếu rạp" films={showing} />
-          <FilmRow title="Sắp chiếu" films={soon} />
-          <FilmRow title="Xem trực tuyến" films={streaming} />
-          {reviews.length > 0 && (
+          {demo && <NewsCards />}
+          <FilmRow title="Đang hot" label="Nhiều đánh giá" films={hot} ranked href={LIST_PAGES["dang-hot"].path} />
+          <FilmRow title="Đang chiếu rạp" films={showing} href={LIST_PAGES["dang-chieu"].path} />
+          <FilmRow title="Sắp chiếu" films={soon} href={LIST_PAGES["sap-chieu"].path} />
+          <FilmRow title="Xem trực tuyến" films={streaming} href={LIST_PAGES["xem-truc-tuyen"].path} />
+          {featured.length > 0 && (
             <section className="mb-8">
-              <div className="mb-3 flex items-center justify-between">
-                <h2 className="sec-title">Review mới</h2>
-                <Link href="/review" className="more">
-                  Xem tất cả
-                </Link>
-              </div>
+              <SectionHeading title="Review nổi bật" href="/review" />
               <div className="grid gap-4 sm:grid-cols-2">
-                {reviews.map((r) => (
-                  <ReviewCard key={r.id} review={r} />
+                {featured.map((r) => (
+                  <FeaturedReviewCard key={r.id} review={r} />
                 ))}
               </div>
             </section>
           )}
+          <WatchPlatforms />
           <section>
             <h2 className="sec-title mb-3">Thể loại</h2>
             <div className="flex flex-wrap gap-2">
@@ -54,7 +64,17 @@ export default async function HomePage() {
             </div>
           </section>
         </div>
-        <RankingSidebar films={top} />
+        {hasSidebar && (
+          <div className="min-w-0 space-y-4">
+            <RankingSidebar films={top} />
+            {demo && (
+              <>
+                <NewsList />
+                <AppCta />
+              </>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );

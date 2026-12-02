@@ -1,14 +1,16 @@
 import type { Film } from "@/lib/types";
 import { FilmCard } from "./FilmCard";
+import { SectionHeading } from "./SectionHeading";
 
-export function FilmRow({ title, films }: { title: string; films: Film[] }) {
+/** ranked: phim đầu hàng có nhãn TOP 1 (khối Đang hot). href: trang đích của "Xem tất cả →". */
+export function FilmRow({ title, films, label, ranked, href }: { title: string; films: Film[]; label?: string; ranked?: boolean; href?: string }) {
   if (!films.length) return null;
   return (
     <section className="mb-8">
-      <h2 className="sec-title mb-3">{title}</h2>
+      <SectionHeading title={title} label={label} href={href} />
       <div className="-mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-2 sm:mx-0 sm:px-0">
-        {films.map((f) => (
-          <FilmCard key={f.id} film={f} />
+        {films.map((f, i) => (
+          <FilmCard key={f.id} film={f} topRank={ranked && i === 0 ? 1 : undefined} />
         ))}
       </div>
     </section>

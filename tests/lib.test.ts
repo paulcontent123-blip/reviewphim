@@ -2,9 +2,19 @@ import { describe, expect, it } from "vitest";
 import { canPostContent, CONTENT_OFF_MESSAGE, isPostingOff } from "@/lib/content";
 import { nameFormatError, nameSaveError, normalizeName } from "@/lib/display-name";
 import { movieJsonLd, reviewJsonLd, serializeJsonLd } from "@/lib/jsonld";
+import { LEGAL_PAGES, legalRobots, legalSitemapPaths } from "@/lib/legal";
 import { FILMS, REVIEWS } from "@/lib/data/sample";
 import { fullReview } from "@/lib/premium";
-import { excerpt, otherTitle, safeNext, slugify, smallPoster, starFill, unaccent, youtubeId } from "@/lib/text";
+import { callbackDestination, CONFIRM_FAILED_MESSAGE, CONFIRMED_MESSAGE } from "@/lib/auth-callback";
+import { isAuthPath } from "@/lib/auth-pages";
+import { showDemoSections } from "@/lib/demo-sections";
+import { heroThumbs, pickHero, platformTag, thumbInfo } from "@/lib/home";
+import { LIST_PAGES } from "@/lib/list-pages";
+import { parseReviewParams, REVIEW_CATEGORIES, reviewHref } from "@/lib/review-page";
+import { defaultRole, loginDestination } from "@/lib/login-role";
+import { isResetPath, newPasswordError, PASSWORD_MIN, RESET_PATH } from "@/lib/password";
+import { isRanked, TOP_MIN_VOTES } from "@/lib/ranking";
+import { excerpt, initials, otherTitle, safeNext, slugify, smallBackdrop, smallPoster, starFill, unaccent, youtubeId } from "@/lib/text";
 import { filmSlug, toCast, toFilm, withoutLocked } from "@/lib/tmdb";
 import { config as sessionRefresh } from "@/proxy";
 
@@ -195,7 +205,246 @@ describe("ảnh nhỏ và sao", () => {
 });
 
 describe("làm mới phiên đăng nhập", () => {
-  it.each(["/phim/:path*", "/review/:path*", "/go/:path*", "/dang-nhap", "/admin/:path*"])("chạy trên %s", (path) => {
+  it.each(["/phim/:path*", "/review/:path*", "/go/:path*", "/dang-nhap", "/admin/:path*", "/dat-lai-mat-khau"])("chạy trên %s", (path) => {
     expect(sessionRefresh.matcher).toContain(path);
+  });
+});
+
+describe("ngưỡng vào Top 10", () => {
+  it("cần ít nhất 5 đánh giá (Q12)", () => {
+    expect(TOP_MIN_VOTES).toBe(5);
+    expect([0, 1, 4].map(isRanked)).toEqual([false, false, false]);
+    expect([5, 6, 100].map(isRanked)).toEqual([true, true, true]);
+  });
+});
+
+describe("đặt lại mật khẩu", () => {
+  it("mật khẩu mới phải đủ dài và nhập lại khớp", () => {
+    expect(PASSWORD_MIN).toBe(8);
+    expect(newPasswordError("", "")).toMatch(/từ 8 ký tự/);
+    expect(newPasswordError("1234567", "1234567")).toMatch(/từ 8 ký tự/);
+    expect(newPasswordError("12345678", "12345679")).toBe("Hai mật khẩu chưa giống nhau.");
+    expect(newPasswordError("12345678", "12345678")).toBeNull();
+  });
+  it("đếm ký tự chứ không đếm byte", () => {
+    expect(newPasswordError("ấấấấấấấ", "ấấấấấấấ")).toMatch(/từ 8 ký tự/);
+    expect(newPasswordError("ấấấấấấấấ", "ấấấấấấấấ")).toBeNull();
+  });
+  it("nhận ra địa chỉ quay lại là trang đặt lại mật khẩu", () => {
+    expect(RESET_PATH).toBe("/dat-lai-mat-khau");
+    expect(isResetPath("/dat-lai-mat-khau")).toBe(true);
+    expect(isResetPath("/dat-lai-mat-khau?x=1")).toBe(true);
+    expect(isResetPath("/phim/a")).toBe(false);
+    expect(isResetPath("/dat-lai-mat-khau-khac")).toBe(false);
+  });
+});
+
+describe("trang điều khoản và chính sách", () => {
+  it("chưa duyệt: noindex và không vào sitemap", () => {
+    expect(legalRobots(false)).toEqual({ index: false, follow: false });
+    expect(legalSitemapPaths(false)).toEqual([]);
+  });
+  it("đã duyệt: cho index và vào sitemap", () => {
+    expect(legalRobots(true)).toBeUndefined();
+    expect(legalSitemapPaths(true)).toEqual(["/dieu-khoan", "/chinh-sach-bao-mat"]);
+  });
+  it("có hai trang, mỗi trang một tiêu đề", () => {
+    expect(LEGAL_PAGES.map((p) => p.title)).toEqual(["Điều khoản sử dụng", "Chính sách bảo mật"]);
+  });
+});
+
+describe("trang đăng nhập toàn màn hình", () => {
+  it("nhận ra trang đăng nhập và đặt lại mật khẩu", () => {
+    expect(isAuthPath("/dang-nhap")).toBe(true);
+    expect(isAuthPath("/dat-lai-mat-khau")).toBe(true);
+  });
+  it("các trang khác vẫn có thanh đầu và chân trang", () => {
+    for (const path of ["/", "/review", "/phim/dang-nhap", "/dang-nhap-khac", "/dat-lai", null]) expect(isAuthPath(path)).toBe(false);
+  });
+});
+
+describe("đăng nhập theo vai trò", () => {
+  it("mặc định chọn Admin khi bị chuyển từ trang quản trị tới", () => {
+    expect(defaultRole("/admin")).toBe("admin");
+    expect(defaultRole("/admin/phim/phim-a")).toBe("admin");
+    expect(defaultRole("/")).toBe("user");
+    expect(defaultRole("/phim/a")).toBe("user");
+    expect(defaultRole("/administrator")).toBe("user");
+  });
+  it("User đi tới địa chỉ quay lại như cũ", () => {
+    expect(loginDestination("user", "/")).toBe("/");
+    expect(loginDestination("user", "/phim/a")).toBe("/phim/a");
+  });
+  it("Admin vào trang quản trị đang mở dở, không thì vào /admin", () => {
+    expect(loginDestination("admin", "/admin/phim/phim-a")).toBe("/admin/phim/phim-a");
+    expect(loginDestination("admin", "/")).toBe("/admin");
+    expect(loginDestination("admin", "/phim/a")).toBe("/admin");
+  });
+});
+
+describe("nơi đến sau khi bấm link trong email", () => {
+  it("xác nhận email thành công: về trang đăng nhập và đăng xuất để tự đăng nhập", () => {
+    expect(callbackDestination({ type: "signup", next: "/", exchanged: true })).toEqual({ to: "/dang-nhap?xacnhan=1", signOut: true });
+  });
+  it("xác nhận email nhưng không đổi được mã: báo riêng, không đăng xuất gì thêm", () => {
+    expect(callbackDestination({ type: "signup", next: "/", exchanged: false })).toEqual({ to: "/dang-nhap?loi=3", signOut: false });
+  });
+  it("đặt lại mật khẩu giữ nguyên", () => {
+    expect(callbackDestination({ type: null, next: "/dat-lai-mat-khau", exchanged: true })).toEqual({ to: "/dat-lai-mat-khau", signOut: false });
+    expect(callbackDestination({ type: null, next: "/dat-lai-mat-khau", exchanged: false })).toEqual({ to: "/dang-nhap?loi=2", signOut: false });
+  });
+  it("trường hợp thường giữ nguyên", () => {
+    expect(callbackDestination({ type: null, next: "/phim/a", exchanged: true })).toEqual({ to: "/phim/a", signOut: false });
+    expect(callbackDestination({ type: null, next: "/phim/a", exchanged: false })).toEqual({ to: "/dang-nhap?loi=1", signOut: false });
+  });
+  it("câu thông báo", () => {
+    expect(CONFIRMED_MESSAGE).toBe("Đã xác nhận email. Hãy đăng nhập.");
+    expect(CONFIRM_FAILED_MESSAGE).toMatch(/hãy thử đăng nhập/);
+  });
+});
+
+describe("trang chủ: chọn phim cho ảnh lớn", () => {
+  const film = (id: string, extra: Partial<(typeof FILMS)[number]> = {}) => ({ ...FILMS[0], id, slug: id, poster_url: `https://x/${id}.jpg`, backdrop_url: null, ...extra });
+  const [a, b, c, d, e] = ["a", "b", "c", "d", "e"].map((id) => film(id));
+
+  it("ưu tiên phim đang chiếu có ảnh nền, rồi các nhóm còn lại", () => {
+    const withBackdrop = film("n", { backdrop_url: "https://x/n.jpg" });
+    expect(pickHero([a, withBackdrop], [b], [c])).toBe(withBackdrop);
+    expect(pickHero([a], [b], [c])).toBe(a);
+    expect(pickHero([], [b], [c])).toBe(b);
+    expect(pickHero([], [], [c])).toBe(c);
+    expect(pickHero([], [], [])).toBeUndefined();
+  });
+  it("lấy tối đa 3 poster phụ, không lặp phim ở ảnh lớn", () => {
+    expect(heroThumbs(a, [a, b, c], [d], [e]).map((f) => f.id)).toEqual(["b", "c", "d"]);
+  });
+  it("bỏ phim không có poster, ít hơn 3 thì trả ít hơn", () => {
+    const noPoster = film("z", { poster_url: null });
+    expect(heroThumbs(a, [a, noPoster, b], [], []).map((f) => f.id)).toEqual(["b"]);
+    expect(heroThumbs(undefined, [], [], [])).toEqual([]);
+  });
+  it("một phim có ở hai nhóm chỉ được lấy một lần", () => {
+    expect(heroThumbs(a, [b], [b, c], []).map((f) => f.id)).toEqual(["b", "c"]);
+  });
+});
+
+describe("khối mẫu ở trang chủ", () => {
+  it("ẩn trên bản chạy thật, hiện ở bản xem trước, máy local và khi chưa đặt biến", () => {
+    expect(showDemoSections("production")).toBe(false);
+    expect(showDemoSections("preview")).toBe(true);
+    expect(showDemoSections("development")).toBe(true);
+    expect(showDemoSections(undefined)).toBe(true);
+  });
+  it("chữ cái đầu của tên tác giả", () => {
+    expect(initials("Thành viên mẫu 1")).toBe("TV");
+    expect(initials("minh")).toBe("M");
+    expect(initials("  ")).toBe("?");
+  });
+  it("ảnh nền cỡ vừa cho thẻ review", () => {
+    expect(smallBackdrop("https://image.tmdb.org/t/p/w1280/a.jpg")).toBe("https://image.tmdb.org/t/p/w780/a.jpg");
+    expect(smallBackdrop(null)).toBeNull();
+  });
+});
+
+describe("ảnh lớn trang chủ theo demo", () => {
+  const film = (id: string, extra: Partial<(typeof FILMS)[number]> = {}) => ({ ...FILMS[0], id, slug: id, poster_url: null, backdrop_url: null, ...extra });
+  it("poster phụ: phim chỉ có ảnh nền hoặc chỉ có poster đều dùng được, không có cả hai thì bỏ", () => {
+    const onlyBackdrop = film("a", { backdrop_url: "https://x/a.jpg" });
+    const onlyPoster = film("b", { poster_url: "https://x/b.jpg" });
+    const none = film("c");
+    expect(heroThumbs(undefined, [none, onlyBackdrop, onlyPoster]).map((f) => f.id)).toEqual(["a", "b"]);
+  });
+  it("thẻ nền tảng: tên nền tảng khác nhau theo thứ tự hiển thị, tối đa 3, bỏ nền tảng khác", () => {
+    expect(platformTag(["netflix", "vieon", "vieon"])).toBe("VieON · Netflix");
+    expect(platformTag(["other"])).toBe("");
+    expect(platformTag([])).toBe("");
+    expect(platformTag(["netflix", "cgv", "vieon", "fptplay", "galaxyplay"])).toBe("CGV Cinemas · VieON · FPT Play");
+  });
+});
+
+describe("trang danh sách phim từ nút Xem tất cả", () => {
+  it("mỗi trang có đường dẫn, tiêu đề và điều kiện lọc đúng", () => {
+    expect(LIST_PAGES["dang-chieu"]).toMatchObject({ path: "/dang-chieu", query: { status: "now_showing", limit: 60 } });
+    expect(LIST_PAGES["sap-chieu"]).toMatchObject({ path: "/sap-chieu", query: { status: "coming_soon", limit: 60 } });
+    expect(LIST_PAGES["xem-truc-tuyen"]).toMatchObject({ path: "/xem-truc-tuyen", query: { status: "streaming", limit: 60 } });
+    expect(LIST_PAGES["dang-hot"]).toMatchObject({ path: "/dang-hot", query: { sort: "votes", limit: 60 } });
+    for (const page of Object.values(LIST_PAGES)) expect([page.title, page.description, page.empty].every(Boolean)).toBe(true);
+  });
+});
+
+describe("trang /review theo demo", () => {
+  it("năm loại phim lấy từ dữ liệu thật", () => {
+    expect(REVIEW_CATEGORIES.map((c) => c.slug)).toEqual(["rap", "viet", "han", "anime", "trung"]);
+    const by = (slug: string) => REVIEW_CATEGORIES.find((c) => c.slug === slug)!.query;
+    expect(by("rap")).toEqual({ status: "now_showing" });
+    expect(by("han")).toEqual({ country: "Hàn Quốc" });
+    expect(by("anime")).toEqual({ genre: "Hoạt hình", country: "Nhật Bản" });
+  });
+  it("đọc tham số hợp lệ", () => {
+    const p = parseReviewParams({ loai: "han", "sap-xep": "diem", "the-loai": "hanh-dong", diem: "8" });
+    expect(p.category?.slug).toBe("han");
+    expect(p.sort).toBe("diem");
+    expect(p.genre?.slug).toBe("hanh-dong");
+    expect(p.minScore).toBe(8);
+  });
+  it("giá trị lạ hoặc thiếu thì về mặc định", () => {
+    const p = parseReviewParams({ loai: "khong-co", "sap-xep": "luot-xem", "the-loai": "abc", diem: "5" });
+    expect([p.category, p.genre, p.sort, p.minScore]).toEqual([undefined, undefined, "moi", 0]);
+    expect(parseReviewParams({}).sort).toBe("moi");
+    expect(parseReviewParams({ loai: ["han", "rap"] }).category?.slug).toBe("han");
+  });
+  it("địa chỉ cũ chỉ có thể loại và điểm vẫn chạy", () => {
+    const p = parseReviewParams({ "the-loai": "hai", diem: "7" });
+    expect([p.category, p.sort, p.genre?.slug, p.minScore]).toEqual([undefined, "moi", "hai", 7]);
+  });
+  it("tạo địa chỉ lọc, bỏ giá trị mặc định", () => {
+    expect(reviewHref({})).toBe("/review");
+    expect(reviewHref({ loai: "han" })).toBe("/review?loai=han");
+    expect(reviewHref({ loai: "han", sapXep: "nhieu", theLoai: "hai", diem: 8 })).toBe("/review?loai=han&sap-xep=nhieu&the-loai=hai&diem=8");
+    expect(reviewHref({ sapXep: "moi" })).toBe("/review");
+  });
+});
+
+describe("thông tin khi rê chuột vào ô phim ở ảnh lớn", () => {
+  const film = (extra: Partial<(typeof FILMS)[number]>) => ({ ...FILMS[0], ...extra });
+  it("đủ thông tin", () => {
+    expect(thumbInfo(film({ year: 2026, genres: ["Hài", "Bí ẩn"], site_score: 9, vote_count: 6, status: "now_showing" }))).toEqual({
+      meta: "2026 · Hài · Bí ẩn",
+      score: "★ 9 · 6 đánh giá",
+      status: "Đang chiếu",
+    });
+  });
+  it("tối đa 2 thể loại", () => {
+    expect(thumbInfo(film({ year: 2025, genres: ["Hài", "Bí ẩn", "Giật gân"] })).meta).toBe("2025 · Hài · Bí ẩn");
+  });
+  it("thiếu năm, thể loại, điểm, trạng thái thì bỏ phần thiếu", () => {
+    expect(thumbInfo(film({ year: null, genres: null, site_score: null, vote_count: 0, status: null }))).toEqual({ meta: "", score: "Chưa có đánh giá", status: "" });
+    expect(thumbInfo(film({ year: 2024, genres: [], site_score: null, status: null })).meta).toBe("2024");
+  });
+  it("nhãn của cả ba trạng thái", () => {
+    expect(thumbInfo(film({ status: "coming_soon" })).status).toBe("Sắp chiếu");
+    expect(thumbInfo(film({ status: "streaming" })).status).toBe("Streaming");
+  });
+});
+
+describe("ba ô phim ở ảnh lớn ưu tiên banner (T31)", () => {
+  const film = (id: string, art: "banner" | "poster" | "both" | "none") => ({
+    ...FILMS[0],
+    id,
+    slug: id,
+    backdrop_url: art === "banner" || art === "both" ? `https://x/${id}-b.jpg` : null,
+    poster_url: art === "poster" || art === "both" ? `https://x/${id}-p.jpg` : null,
+  });
+  it("bỏ qua phim chỉ có poster khi đủ 3 phim có banner", () => {
+    const list = [film("p1", "poster"), film("b1", "banner"), film("p2", "poster"), film("b2", "both"), film("b3", "banner"), film("b4", "banner")];
+    expect(heroThumbs(undefined, list).map((f) => f.id)).toEqual(["b1", "b2", "b3"]);
+  });
+  it("không đủ 3 phim có banner thì bổ sung phim chỉ có poster, banner đứng trước", () => {
+    const list = [film("p1", "poster"), film("b1", "banner"), film("p2", "poster"), film("n", "none")];
+    expect(heroThumbs(undefined, list).map((f) => f.id)).toEqual(["b1", "p1", "p2"]);
+  });
+  it("vẫn không lặp phim ở ảnh lớn", () => {
+    const hero = film("h", "banner");
+    expect(heroThumbs(hero, [hero, film("b1", "banner")]).map((f) => f.id)).toEqual(["b1"]);
   });
 });

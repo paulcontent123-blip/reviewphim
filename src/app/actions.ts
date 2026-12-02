@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { canPostContent, CONTENT_OFF_MESSAGE } from "@/lib/content";
+import { canPostContent, CONTENT_OFF_MESSAGE, SELF_LIKE_MESSAGE } from "@/lib/content";
 import { nameFormatError, nameSaveError, normalizeName } from "@/lib/display-name";
 import { hasSupabase } from "@/lib/env";
 import { sessionClient } from "@/lib/supabase/server";
@@ -20,6 +20,10 @@ const SIGN_IN: ActionState = { error: "Bạn cần đăng nhập." };
 const FAILED: ActionState = { error: "Không lưu được, vui lòng thử lại." };
 const CONTENT_OFF: ActionState = { error: CONTENT_OFF_MESSAGE };
 const NEEDS_NAME: ActionState = { error: "Bạn cần đặt tên hiển thị trước. Hãy tải lại trang." };
+const NOT_DELETED: ActionState = { error: "Không xóa được: bài đang bị ẩn hoặc không còn. Hãy liên hệ quản trị." };
+const SCORE_NOT_DELETED: ActionState = {
+  error: "Không xóa được điểm: lượt chấm này đã kèm bài viết hoặc không còn. Hãy tải lại trang.",
+};
 
 const validScore = (n: number) => Number.isInteger(n) && n >= 1 && n <= 10;
 const validSlug = (s: string) => /^[a-z0-9-]+$/.test(s);
@@ -132,6 +136,41 @@ export async function submitReview(_prev: ActionState, form: FormData): Promise<
   redirect(`/review/${slug}`);
 }
 
+/**
+ * Tác giả tự xóa bài và điểm của mình (Q10). Điểm và bài là cùng một dòng nên xóa dòng là xóa cả hai.
+ * Database chỉ cho xóa bài đang hiển thị (T02): bài bị ẩn trả 0 dòng. Không kiểm tra công tắc nội dung:
+ * xóa dữ liệu của chính mình vẫn được khi tắt, giống việc bỏ "Hữu ích".
+ * scoreOnly: nút "Xóa điểm" ở khung chấm điểm chỉ được xóa dòng chưa có bài. Trình duyệt có thể đang giữ dữ liệu cũ
+ * (bài vừa viết ở tab khác), nên server tự kiểm tra thay vì tin vào nút.
+ */
+export async function deleteMyReview(filmId: string, filmSlug: string, scoreOnly = false): Promise<ActionState> {
+  if (!hasSupabase) return NOT_READY;
+  if (!isUuid(filmId)) return { error: "Không tìm thấy phim." };
+  const db = await sessionClient();
+  const { data: auth } = await db.auth.getUser();
+  if (!auth.user) return SIGN_IN;
+  const mine = db.from("reviews").delete().eq("film_id", filmId).eq("author_id", auth.user.id);
+  const { data, error } = await (scoreOnly ? mine.eq("has_content", false) : mine).select("slug");
+  if (error) {
+    console.error("deleteMyReview", error.message);
+    return FAILED;
+  }
+  if (!data?.length) return scoreOnly ? SCORE_NOT_DELETED : NOT_DELETED;
+  // Điểm và số đánh giá của phim do trigger tính lại; làm mới mọi trang đang hiện chúng.
+  refresh(filmSlug);
+  revalidatePath("/review");
+  for (const row of data) if (row.slug) revalidatePath(`/review/${row.slug}`);
+  return { ok: true };
+}
+
+/** Bản cho form xóa bài: xóa xong thì về trang phim. */
+export async function deleteMyReviewForm(_prev: ActionState, form: FormData): Promise<ActionState> {
+  const filmSlug = String(form.get("film_slug") ?? "");
+  const state = await deleteMyReview(String(form.get("film_id") ?? ""), filmSlug);
+  if (!state.ok) return state;
+  redirect(validSlug(filmSlug) ? `/phim/${filmSlug}` : "/");
+}
+
 export async function toggleLike(reviewId: string, reviewSlug: string, like: boolean): Promise<ActionState> {
   if (!hasSupabase) return NOT_READY;
   if (!isUuid(reviewId)) return FAILED;
@@ -144,6 +183,8 @@ export async function toggleLike(reviewId: string, reviewSlug: string, like: boo
   const { error } = like ? await db.from("review_likes").insert(row) : await db.from("review_likes").delete().match(row);
   // 23505: đã like từ trước, coi như xong.
   if (error && error.code !== "23505") {
+    // Tác giả không tự bấm cho bài của mình (T14); database báo self_like.
+    if (error.message.includes("self_like")) return { error: SELF_LIKE_MESSAGE };
     console.error("toggleLike", error.message);
     return FAILED;
   }

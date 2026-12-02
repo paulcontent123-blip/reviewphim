@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { rows, testData } from "./data";
+import { extraUser, rows, testData } from "./data";
 import { signIn } from "./session";
 
 test("đăng nhập bằng email", async ({ page }) => {
@@ -40,6 +40,10 @@ test("viết review", async ({ page }) => {
   await page.getByText("Bài viết tiết lộ nội dung phim. Bấm để đọc tiếp.").click();
   await expect(page.getByRole("article").getByText(content)).toBeVisible();
   await expect(page.getByRole("article").getByText(author)).toBeVisible();
+  const reviewUrl = page.url();
+  // Tác giả không tự bấm "Hữu ích" cho bài của mình (Q11).
+  await expect(page.getByRole("button", { name: /Hữu ích/ })).toBeDisabled();
+  await expect(page.getByText("Bạn không thể bấm Hữu ích cho bài của mình.")).toBeVisible();
   expect(await rows(`reviews?select=title,score,status,spoiler,tags&author_id=eq.${userId}`)).toEqual([
     { title, score: 8, status: "published", spoiler: true, tags: ["e2e", "thử"] },
   ]);
@@ -47,6 +51,32 @@ test("viết review", async ({ page }) => {
   await page.goto(`/phim/${filmSlug}/viet-review`);
   await expect(page.getByLabel("Tiêu đề")).toHaveValue(title);
   await expect(page.getByLabel(/^Nội dung/)).toHaveValue(content);
+
+  // Tự xóa bài và điểm (Q10): xác nhận hai bước, xong về trang phim, bài cũ không còn.
+  await expect(async () => {
+    await page.getByRole("button", { name: "Xóa bài và điểm của tôi" }).click();
+    await expect(page.getByRole("button", { name: "Xóa hẳn bài và điểm" })).toBeVisible({ timeout: 1000 });
+  }).toPass();
+  await page.getByRole("button", { name: "Xóa hẳn bài và điểm" }).click();
+  await expect(page).toHaveURL(`/phim/${filmSlug}`);
+  expect(await rows(`reviews?select=id&author_id=eq.${userId}`)).toEqual([]);
+  expect((await page.goto(reviewUrl))?.status()).toBe(404);
+});
+
+test("chấm điểm rồi xóa điểm của mình", async ({ page }) => {
+  const { runId, filmSlug } = testData();
+  const rater = await extraUser(runId, "rt");
+  await signIn(page, rater, `/phim/${filmSlug}`);
+  const six = page.getByRole("group", { name: "Chọn điểm" }).getByRole("button", { name: "6", exact: true });
+  await six.click();
+  await expect(six).toHaveAttribute("aria-pressed", "true");
+  expect(await rows(`reviews?select=score,status&author_id=eq.${rater.id}`)).toEqual([{ score: 6, status: "published" }]);
+
+  // Mới chỉ có điểm, chưa có bài: xóa thẳng không cần xác nhận.
+  await page.getByRole("button", { name: "Xóa điểm của tôi" }).click();
+  await expect(page.getByRole("button", { name: "Xóa điểm của tôi" })).toHaveCount(0);
+  await expect(six).toHaveAttribute("aria-pressed", "false");
+  expect(await rows(`reviews?select=id&author_id=eq.${rater.id}`)).toEqual([]);
 });
 
 test("click affiliate được ghi", async ({ page, context }) => {

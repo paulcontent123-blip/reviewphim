@@ -1,3 +1,4 @@
+import { isRanked } from "@/lib/ranking";
 import { unaccent } from "@/lib/text";
 import type { Film, FilmDetail, FilmQuery, Platform, Review, ReviewQuery } from "@/lib/types";
 
@@ -85,20 +86,26 @@ export function sampleFilms(q: FilmQuery): Film[] {
   const list = FILMS.filter(
     (f) =>
       (!q.status || f.status === q.status) &&
-      (q.sort !== "score" || f.vote_count > 0) &&
+      ((q.sort !== "score" && q.sort !== "votes") || isRanked(f.vote_count)) &&
       (!q.genre || f.genres?.includes(q.genre)) &&
+      (!q.country || f.country === q.country) &&
       (!q.year || f.year === q.year) &&
       (!term || unaccent(`${f.title} ${f.original_title}`).includes(term)),
   );
   if (q.sort === "score") list.sort((a, b) => (b.site_score ?? 0) - (a.site_score ?? 0));
+  if (q.sort === "votes" || q.sort === "most") list.sort((a, b) => b.vote_count - a.vote_count);
+  if (q.sort === "best") list.sort((a, b) => (b.site_score ?? -1) - (a.site_score ?? -1));
   return list.slice(0, q.limit ?? 24);
 }
 
 export function sampleReviews(q: ReviewQuery): Review[] {
-  return REVIEWS.filter(
+  const list = REVIEWS.filter(
     (r) =>
       (!q.filmId || r.film_id === q.filmId) &&
       (!q.genre || r.film_genres?.includes(q.genre)) &&
       (!q.minScore || r.score >= q.minScore),
-  ).slice(0, q.limit ?? 20);
+  );
+  if (q.sort === "likes") list.sort((a, b) => b.likes - a.likes);
+  if (q.sort === "score") list.sort((a, b) => b.score - a.score);
+  return list.slice(0, q.limit ?? 20);
 }

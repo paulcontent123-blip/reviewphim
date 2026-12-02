@@ -35,6 +35,20 @@ export function otherTitle(title: string, original: string | null): string | nul
 /** Ảnh poster TMDB cỡ nhỏ cho chỗ hiển thị hẹp; ảnh nguồn khác giữ nguyên. */
 export const smallPoster = (url: string | null) => url?.replace("/t/p/w500/", "/t/p/w185/") ?? null;
 
+/** Ảnh nền cỡ vừa cho ảnh bìa thẻ review; ảnh gốc w1280 quá nặng cho thẻ nhỏ. */
+export const smallBackdrop = (url: string | null) => url?.replace("/t/p/w1280/", "/t/p/w780/") ?? null;
+
+/** Chữ cái đầu của hai từ đầu trong tên, cho ảnh đại diện tạm. */
+export function initials(name: string): string {
+  const letters = name
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((word) => [...word][0].toUpperCase());
+  return letters.join("") || "?";
+}
+
 /** Phần trăm hàng 5 sao được tô theo điểm thang 10. */
 export const starFill = (score: number) => Math.min(Math.max(score * 10, 0), 100);
 

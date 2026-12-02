@@ -36,7 +36,7 @@ const name = (uid: string, value: string) => db.query("update profiles set displ
 beforeAll(async () => {
   db = new PGlite();
   await db.exec(SUPABASE_STUB);
-  for (const f of ["0001_techspec", "0002_phase1", "0003_review_moderation", "0004_content_switch", "0005_display_name", "0006_premium", "0007_admin"]) {
+  for (const f of ["0001_techspec", "0002_phase1", "0003_review_moderation", "0004_content_switch", "0005_display_name", "0006_premium", "0007_admin", "0008_no_self_like", "0009_review_feed_backdrop"]) {
     await db.exec(readFileSync(`supabase/migrations/${f}.sql`, "utf8"));
   }
   await db.query("insert into auth.users values ($1), ($2)", [A, B]);
@@ -138,6 +138,27 @@ describe("reviews", () => {
     expect(await anon("select likes from review_feed")).toEqual([{ likes: 0 }]);
   });
 
+  it("tác giả không tự bấm Hữu ích cho bài của mình, kể cả bài đang ẩn", async () => {
+    const like = "insert into review_likes (user_id, review_id) values ($1, $2)";
+    const [{ id }] = (await db.query<{ id: string }>("select id from reviews where author_id = $1", [A])).rows;
+    await expect(user(A, like, [A, id])).rejects.toThrow(/self_like/);
+    await db.query("update reviews set status = 'hidden' where author_id = $1", [A]);
+    await expect(user(A, like, [A, id])).rejects.toThrow(/self_like/);
+    await db.query("update reviews set status = 'published' where author_id = $1", [A]);
+    expect(await anon("select likes from review_feed")).toEqual([{ likes: 0 }]);
+    // Người khác vẫn bấm được và bỏ bấm được.
+    await user(B, like, [B, id]);
+    expect(await anon("select likes from review_feed")).toEqual([{ likes: 1 }]);
+    await user(B, "delete from review_likes where review_id = $1", [id]);
+    expect(await anon("select likes from review_feed")).toEqual([{ likes: 0 }]);
+  });
+
+  it("view review_feed có ảnh nền của phim, khách đọc được", async () => {
+    await db.query("update films set backdrop_url = 'https://image.tmdb.org/t/p/w1280/nen.jpg' where id = $1", [film]);
+    expect(await anon("select film_backdrop_url from review_feed")).toEqual([{ film_backdrop_url: "https://image.tmdb.org/t/p/w1280/nen.jpg" }]);
+    await db.query("update films set backdrop_url = null where id = $1", [film]);
+  });
+
   it("bài bị ẩn biến mất với người khác và không tính điểm", async () => {
     await db.query("update reviews set status = 'hidden' where author_id = $1", [A]);
     expect(await anon("select id from review_feed")).toHaveLength(0);
@@ -235,6 +256,65 @@ describe("kiểm duyệt và tag", () => {
     await db.query("delete from reviews where author_id = $1", [C]);
     const insert = "insert into reviews (film_id, author_id, score, tags) values ($1, $2, 7, $3)";
     await expect(user(C, insert, [film, C, Array(6).fill("a")])).rejects.toThrow(/reviews_tags_valid/);
+  });
+});
+
+describe("tự xóa bài và điểm", () => {
+  const D = "d4444444-4444-4444-8444-444444444444";
+  const filmScore = async () =>
+    (await db.query<{ site_score: string | null; vote_count: number }>("select site_score, vote_count from films where id = $1", [film])).rows[0];
+  const post = "insert into reviews (film_id, author_id, score, title, content) values ($1, $2, 3, 'Chưa hay lắm', $3)";
+  const rate = "insert into reviews (film_id, author_id, score) values ($1, $2, 4)";
+  const remove = "delete from reviews where film_id = $1 and author_id = $2 returning slug";
+
+  beforeAll(async () => {
+    await db.query("insert into auth.users values ($1)", [D]);
+    await name(D, "Dũng D");
+  });
+  afterAll(async () => {
+    await db.query("delete from auth.users where id = $1", [D]);
+  });
+
+  it("xóa bài: điểm và số đánh giá tính lại, bài và lượt Hữu ích biến mất", async () => {
+    const before = await filmScore();
+    await user(D, post, [film, D, LONG]);
+    const [{ id }] = (await db.query<{ id: string }>("select id from reviews where author_id = $1", [D])).rows;
+    await user(B, "insert into review_likes (user_id, review_id) values ($1, $2)", [B, id]);
+    expect((await filmScore()).vote_count).toBe(before.vote_count + 1);
+    expect(await user(D, remove, [film, D])).toHaveLength(1);
+    expect(await filmScore()).toEqual(before);
+    expect(await anon("select id from review_feed where id = $1", [id])).toEqual([]);
+    expect((await db.query("select 1 from review_likes where review_id = $1", [id])).rows).toEqual([]);
+  });
+
+  it("chỉ chấm điểm, chưa viết bài: xóa được và điểm phim tính lại", async () => {
+    const before = await filmScore();
+    await user(D, rate, [film, D]);
+    expect((await filmScore()).vote_count).toBe(before.vote_count + 1);
+    expect(await user(D, remove, [film, D])).toEqual([{ slug: null }]);
+    expect(await filmScore()).toEqual(before);
+  });
+
+  it("xóa được cả khi công tắc nội dung đang tắt", async () => {
+    await user(D, post, [film, D, LONG]);
+    await db.query("update site_settings set ugc_enabled = false");
+    try {
+      expect(await user(D, remove, [film, D])).toHaveLength(1);
+    } finally {
+      await db.query("update site_settings set ugc_enabled = true");
+    }
+  });
+
+  it("xóa có điều kiện chưa có bài: không đụng tới bài đã viết", async () => {
+    await user(D, post, [film, D, LONG]);
+    expect(await user(D, "delete from reviews where film_id = $1 and author_id = $2 and has_content = false returning slug", [film, D])).toEqual([]);
+    expect(await user(D, remove, [film, D])).toHaveLength(1);
+  });
+
+  it("người khác không xóa được bài của mình", async () => {
+    await user(D, post, [film, D, LONG]);
+    expect(await user(B, remove, [film, D])).toEqual([]);
+    expect(await user(D, remove, [film, D])).toHaveLength(1);
   });
 });
 

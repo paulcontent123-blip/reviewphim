@@ -2,7 +2,7 @@
 import { randomUUID } from "node:crypto";
 
 const FILM_SLUG = /^e2e-[0-9a-f]{8}$/;
-const USER_EMAIL = /^e2e-[0-9a-f]{8}(-admin)?@example\.com$/;
+const USER_EMAIL = /^e2e-[0-9a-f]{8}(-admin|-pw|-rt)?@example\.com$/;
 const STALE_MS = 60 * 60 * 1000;
 
 export interface TestData {
@@ -16,6 +16,8 @@ export interface TestData {
   runId: string;
   /** Tài khoản admin tạm, xóa cùng lần chạy. */
   admin: { id: string; email: string; password: string };
+  /** Tài khoản riêng cho test đổi mật khẩu, để không ảnh hưởng test khác. */
+  reset: { id: string; email: string; password: string };
 }
 
 function env(name: string): string {
@@ -96,7 +98,16 @@ export async function createTestData(runId: string): Promise<TestData> {
     type: "free",
   });
   const admin = await createAdmin(runId);
-  return { email, password, userId: user.id, filmId: film.id, filmSlug, optionId: option.id, watchUrl, runId, admin };
+  const reset = await extraUser(runId, "pw");
+  return { email, password, userId: user.id, filmId: film.id, filmSlug, optionId: option.id, watchUrl, runId, admin, reset };
+}
+
+/** Tài khoản thường thêm cho một kịch bản riêng; tag chỉ gồm -pw hoặc -rt để removeRun dọn được. */
+export async function extraUser(runId: string, tag: "pw" | "rt") {
+  const email = `e2e-${runId}-${tag}@example.com`;
+  const password = randomUUID();
+  const { id } = await call<{ id: string }>("POST", "/auth/v1/admin/users", { email, password, email_confirm: true });
+  return { id, email, password };
 }
 
 async function createAdmin(runId: string) {

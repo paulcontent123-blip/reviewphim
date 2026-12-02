@@ -3,6 +3,7 @@ import { Be_Vietnam_Pro, Playfair_Display } from "next/font/google";
 import Script from "next/script";
 import { AuthProvider } from "@/components/AuthProvider";
 import { Footer } from "@/components/Footer";
+import { HideOnAuthPages } from "@/components/HideOnAuthPages";
 import { NavBar } from "@/components/NavBar";
 import { usingSample } from "@/lib/data";
 import { isIndexable, siteUrl } from "@/lib/env";
@@ -33,9 +34,13 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             Đang chạy dữ liệu mẫu. Điền .env.local để nối Supabase.
           </p>
         )}
-        <NavBar />
+        <HideOnAuthPages>
+          <NavBar />
+        </HideOnAuthPages>
         <main className="flex-1">{children}</main>
-        <Footer />
+        <HideOnAuthPages>
+          <Footer />
+        </HideOnAuthPages>
         {ga && /^G-[A-Z0-9]+$/.test(ga) && (
           <>
             <Script src={`https://www.googletagmanager.com/gtag/js?id=${ga}`} strategy="afterInteractive" />
