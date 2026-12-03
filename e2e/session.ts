@@ -1,5 +1,5 @@
 import { expect, type Page } from "@playwright/test";
-import { isAuthPath } from "../src/lib/auth-pages";
+import { hidesSiteChrome } from "../src/lib/auth-pages";
 
 /** Nút gửi form chỉ bật sau khi JavaScript chạy; bấm sớm hơn thì form gửi kiểu HTML thuần. */
 export async function loginReady(page: Page) {
@@ -20,6 +20,6 @@ export async function signIn(page: Page, { email, password }: { email: string; p
   await page.getByLabel(/^Mật khẩu/).fill(password);
   await page.locator("form").getByRole("button", { name: "Đăng nhập" }).click();
   await expect(page).toHaveURL(next);
-  // Trang đăng nhập và đặt lại mật khẩu không có thanh đầu nên không có nút tài khoản.
-  if (!isAuthPath(new URL(next, "http://x").pathname)) await expect(page.getByRole("button", { name: "Tài khoản" })).toBeVisible();
+  // Trang đăng nhập, đặt lại mật khẩu và quản trị không có thanh đầu của site nên không có nút tài khoản.
+  if (!hidesSiteChrome(new URL(next, "http://x").pathname)) await expect(page.getByRole("button", { name: "Tài khoản" })).toBeVisible();
 }

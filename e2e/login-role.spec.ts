@@ -34,9 +34,9 @@ test("tài khoản thường chọn Admin: bị từ chối và đăng xuất", 
 test("admin chọn Admin: vào trang quản trị", async ({ page }) => {
   await page.goto("/dang-nhap");
   await submit(page, testData().admin, "Admin");
-  // /admin tự chuyển tiếp tới danh sách phim.
-  await expect(page).toHaveURL("/admin/phim");
-  await expect(page.getByRole("heading", { name: "Phim và link xem" })).toBeVisible();
+  // /admin là Dashboard quản trị (T41), không còn chuyển tiếp tới danh sách phim.
+  await expect(page).toHaveURL("/admin");
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Dashboard");
 });
 
 test("bị chuyển từ trang quản trị tới đăng nhập thì mặc định chọn Admin", async ({ page }) => {

@@ -10,6 +10,7 @@ import { isAuthPath } from "@/lib/auth-pages";
 import { showDemoSections } from "@/lib/demo-sections";
 import { filmFacts, filmTags, heroTags, originalLine } from "@/lib/film-detail";
 import { heroThumbs, pickHero, platformTag, thumbInfo } from "@/lib/home";
+import { ADMIN_NAV, adminNavActive, formatCount, relativeTime } from "@/lib/admin-dashboard";
 import { avatarLetter, navItems } from "@/lib/nav";
 import { reviewStatusLabel, roleBadge, splitMyReviews } from "@/lib/profile";
 import { episodeLine, groupByKind, parseTab, progressOf, viewHref, WL_TABS, WL_VIEWS } from "@/lib/watchlist";
@@ -603,5 +604,38 @@ describe("trang cá nhân (T39)", () => {
     expect(written.map((r) => r.id)).toEqual(["a", "c"]);
     expect(rated).toBe(2);
     expect(splitMyReviews([])).toEqual({ written: [], rated: 0 });
+  });
+});
+
+describe("dashboard quản trị (T41)", () => {
+  it("mục thanh quản trị: đúng thứ tự, địa chỉ có thật", () => {
+    expect(ADMIN_NAV.map((i) => i.href)).toEqual(["/admin", "/admin/review", "/admin/nguoi-dung", "/admin/phim"]);
+    expect(ADMIN_NAV.map((i) => i.label)).toEqual(["Dashboard", "Nội dung", "Người dùng", "Thư viện phim"]);
+  });
+  it("mục đang xem: Dashboard chỉ đúng /admin, mục khác gồm cả trang con", () => {
+    expect(adminNavActive("/admin", "/admin")).toBe(true);
+    expect(adminNavActive("/admin/review", "/admin")).toBe(false);
+    expect(adminNavActive("/admin/phim/bo-gia", "/admin/phim")).toBe(true);
+    expect(adminNavActive("/admin/phimx", "/admin/phim")).toBe(false);
+    expect(adminNavActive("/admin/nguoi-dung", "/admin/nguoi-dung")).toBe(true);
+  });
+  it("số có dấu chấm ngăn nghìn, giá trị lạ về 0", () => {
+    expect(formatCount(0)).toBe("0");
+    expect(formatCount(1234)).toBe("1.234");
+    expect(formatCount(1234567)).toBe("1.234.567");
+    expect(formatCount(Number.NaN)).toBe("0");
+    expect(formatCount("12")).toBe("12");
+    expect(formatCount(null)).toBe("0");
+  });
+  it("thời gian tương đối", () => {
+    const now = Date.parse("2026-12-03T10:00:00Z");
+    const ago = (ms: number) => new Date(now - ms).toISOString();
+    expect(relativeTime(ago(20_000), now)).toBe("Vừa xong");
+    expect(relativeTime(ago(5 * 60_000), now)).toBe("5 phút trước");
+    expect(relativeTime(ago(3 * 3600_000), now)).toBe("3 giờ trước");
+    expect(relativeTime(ago(2 * 86400_000), now)).toBe("2 ngày trước");
+    expect(relativeTime(ago(30 * 86400_000), now)).toMatch(/\d{1,2}\/\d{1,2}\/2026/);
+    // Giờ máy chủ lệch nhẹ về phía tương lai thì vẫn "Vừa xong".
+    expect(relativeTime(new Date(now + 5000).toISOString(), now)).toBe("Vừa xong");
   });
 });

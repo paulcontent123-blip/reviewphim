@@ -20,6 +20,19 @@ export async function requireAdmin(path: string): Promise<void> {
   if (data?.role !== "admin") notFound();
 }
 
+/**
+ * Kiểm tra ở layout quản trị: người đã đăng nhập mà không phải admin thì như trang không tồn tại.
+ * Khách không bị chuyển hướng ở đây vì layout không biết đường dẫn trang con: để từng trang tự chuyển (requireAdmin(path))
+ * thì địa chỉ quay lại sau khi đăng nhập mới đúng. Mọi trang quản trị đều phải gọi requireAdmin.
+ */
+export async function guardAdminLayout(): Promise<void> {
+  if (!hasSupabase) notFound();
+  const user = await currentUser();
+  if (!user) return;
+  const { data } = await (await sessionClient()).from("profiles").select("role").eq("id", user.id).maybeSingle();
+  if (data?.role !== "admin") notFound();
+}
+
 function unwrap<T>(res: { data: unknown; error: { message: string } | null }): T {
   if (res.error) throw new Error(`Supabase: ${res.error.message}`);
   return res.data as T;
@@ -51,6 +64,61 @@ export async function adminFilm(slug: string): Promise<AdminFilmDetail | null> {
     .eq("slug", slug)
     .maybeSingle();
   return unwrap<AdminFilmDetail | null>(res);
+}
+
+export interface AdminStats {
+  users_total: number;
+  users_7d: number;
+  reviews_total: number;
+  reviews_today: number;
+  reviews_hidden: number;
+  films_without_links: number;
+  clicks_7d: number;
+  platforms_7d: number;
+}
+
+export interface AdminUser {
+  id: string;
+  display_name: string | null;
+  role: string;
+  created_at: string;
+  review_count: number;
+  /** Đã che trong database (ab***@gmail.com), không có email đầy đủ. */
+  email_masked: string | null;
+}
+
+export async function adminStats(): Promise<AdminStats> {
+  const rows = unwrap<AdminStats[]>(await (await sessionClient()).rpc("admin_stats"));
+  return rows[0];
+}
+
+export async function adminRecentUsers(lim = 10): Promise<AdminUser[]> {
+  return unwrap<AdminUser[]>(await (await sessionClient()).rpc("admin_recent_users", { lim }));
+}
+
+export const USER_PAGE_SIZE = 50;
+
+export async function adminUsers(q: string, page: number): Promise<{ users: AdminUser[]; total: number }> {
+  const rows = unwrap<(AdminUser & { total: number })[]>(
+    await (await sessionClient()).rpc("admin_users", { q, page_size: USER_PAGE_SIZE, page_offset: page * USER_PAGE_SIZE }),
+  );
+  return { users: rows, total: Number(rows[0]?.total ?? 0) };
+}
+
+export async function adminClickStats(days = 30): Promise<{ platform: string; clicks: number }[]> {
+  return unwrap<{ platform: string; clicks: number }[]>(await (await sessionClient()).rpc("admin_click_stats", { days }));
+}
+
+/** Review mới nhất, cả đang hiện và đang ẩn, cho bảng ở Dashboard. */
+export async function adminRecentReviews(limit = 10): Promise<AdminReview[]> {
+  const db = await sessionClient();
+  const [shown, hidden] = await Promise.all([
+    db.rpc("admin_reviews", { only_status: "published", page_size: limit, page_offset: 0 }),
+    db.rpc("admin_reviews", { only_status: "hidden", page_size: limit, page_offset: 0 }),
+  ]);
+  return [...unwrap<AdminReview[]>(shown), ...unwrap<AdminReview[]>(hidden)]
+    .sort((a, b) => Date.parse(b.published_at) - Date.parse(a.published_at))
+    .slice(0, limit);
 }
 
 export interface AdminReview {

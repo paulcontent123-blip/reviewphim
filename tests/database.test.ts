@@ -13,7 +13,7 @@ let film: string;
 const SUPABASE_STUB = `
   create role anon nologin; create role authenticated nologin; create role service_role nologin bypassrls;
   create schema auth;
-  create table auth.users (id uuid primary key);
+  create table auth.users (id uuid primary key, email text);
   create function auth.uid() returns uuid language sql stable as
     $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
   grant usage on schema auth, public to anon, authenticated, service_role;
@@ -36,7 +36,7 @@ const name = (uid: string, value: string) => db.query("update profiles set displ
 beforeAll(async () => {
   db = new PGlite();
   await db.exec(SUPABASE_STUB);
-  for (const f of ["0001_techspec", "0002_phase1", "0003_review_moderation", "0004_content_switch", "0005_display_name", "0006_premium", "0007_admin", "0008_no_self_like", "0009_review_feed_backdrop", "0010_watchlist"]) {
+  for (const f of ["0001_techspec", "0002_phase1", "0003_review_moderation", "0004_content_switch", "0005_display_name", "0006_premium", "0007_admin", "0008_no_self_like", "0009_review_feed_backdrop", "0010_watchlist", "0011_admin_dashboard"]) {
     await db.exec(readFileSync(`supabase/migrations/${f}.sql`, "utf8"));
   }
   await db.query("insert into auth.users values ($1), ($2)", [A, B]);
@@ -830,5 +830,97 @@ describe("watchlist (T34)", () => {
     await db.query("delete from auth.users where id = $1", [WB]);
     expect((await db.query("select 1 from watchlist where user_id = $1", [WB])).rows).toEqual([]);
     await db.query("insert into auth.users values ($1)", [WB]);
+  });
+});
+
+describe("dashboard quản trị (T41)", () => {
+  const DADMIN = "51000000-0000-4000-8000-000000000000";
+  const DUSER = "52000000-0000-4000-8000-000000000000";
+  const DOTHER = "53000000-0000-4000-8000-000000000000";
+  const EMAIL = "nguoi.dung@gmail.com";
+  let dfilm: string;
+  const call = (uid: string, sql: string, p?: unknown[]) => user(uid, sql, p);
+
+  beforeAll(async () => {
+    await db.query("insert into auth.users (id, email) values ($1, 'quan.tri@example.com'), ($2, $4), ($3, 'khac@example.com')", [DADMIN, DUSER, DOTHER, EMAIL]);
+    await db.query("update profiles set role = 'admin' where id = $1", [DADMIN]);
+    await name(DUSER, "Người Dùng Dash");
+    await name(DOTHER, "Khác Dash");
+    const f = await db.query<{ id: string }>("insert into films (slug, title) values ('phim-dash', 'Phim Dash') returning id");
+    dfilm = f.rows[0].id;
+    await db.query("insert into reviews (film_id, author_id, score, title, content) values ($1, $2, 8, 'Bài của dash', $3)", [dfilm, DUSER, LONG.repeat(2)]);
+    await db.query("insert into affiliate_clicks (film_id, platform, clicked_at) values ($1, 'cgv', now()), ($1, 'cgv', now() - interval '2 days'), ($1, 'netflix', now() - interval '10 days')", [dfilm]);
+  });
+  afterAll(async () => {
+    await db.query("delete from affiliate_clicks where film_id = $1", [dfilm]);
+    await db.query("delete from auth.users where id in ($1, $2, $3)", [DADMIN, DUSER, DOTHER]);
+    await db.query("delete from films where id = $1", [dfilm]);
+  });
+
+  const FUNCS = [
+    "select * from admin_stats()",
+    "select * from admin_recent_users(10)",
+    "select * from admin_users('', 50, 0)",
+    "select * from admin_click_stats(30)",
+  ];
+
+  it("khách không gọi được hàm nào; người thường bị từ chối", async () => {
+    for (const sql of FUNCS) {
+      await expect(anon(sql)).rejects.toThrow(/permission denied/);
+      await expect(call(DUSER, sql)).rejects.toThrow(/admin_only/);
+    }
+  });
+
+  it("số liệu tổng hợp khớp với đếm trực tiếp trong bảng", async () => {
+    const [s] = (await call(DADMIN, "select * from admin_stats()")) as Record<string, string | number>[];
+    const count = async (sql: string) => Number((await db.query<{ n: string }>(sql)).rows[0].n);
+    expect(Number(s.users_total)).toBe(await count("select count(*) n from profiles"));
+    expect(Number(s.reviews_total)).toBe(await count("select count(*) n from reviews where content is not null"));
+    expect(Number(s.reviews_hidden)).toBe(await count("select count(*) n from reviews where status = 'hidden' and content is not null"));
+    expect(Number(s.films_without_links)).toBe(await count("select count(*) n from films f where not exists (select 1 from watch_options w where w.film_id = f.id)"));
+    // Hai lượt trong 7 ngày (hôm nay và 2 ngày trước), lượt 10 ngày trước không tính.
+    expect(Number(s.clicks_7d)).toBeGreaterThanOrEqual(2);
+    expect(Number(s.users_7d)).toBeGreaterThanOrEqual(3);
+    expect(Number(s.reviews_today)).toBeGreaterThanOrEqual(1);
+  });
+
+  it("lượt bấm theo nền tảng trong khoảng ngày", async () => {
+    const week = (await call(DADMIN, "select * from admin_click_stats(7)")) as { platform: string; clicks: string | number }[];
+    const month = (await call(DADMIN, "select * from admin_click_stats(30)")) as { platform: string; clicks: string | number }[];
+    const of = (rows: typeof week, p: string) => Number(rows.find((r) => r.platform === p)?.clicks ?? 0);
+    expect(of(week, "cgv")).toBeGreaterThanOrEqual(2);
+    expect(of(week, "netflix")).toBe(0);
+    expect(of(month, "netflix")).toBeGreaterThanOrEqual(1);
+  });
+
+  it("danh sách người dùng: email che bớt, không bao giờ trả email đầy đủ", async () => {
+    const all = (await call(DADMIN, "select * from admin_users('', 50, 0)")) as Record<string, unknown>[];
+    const mine = all.find((u) => u.id === DUSER)!;
+    expect(mine.email_masked).toBe("ng***@gmail.com");
+    expect(mine.display_name).toBe("Người Dùng Dash");
+    expect(Number(mine.review_count)).toBe(1);
+    expect(JSON.stringify(all)).not.toContain(EMAIL);
+    expect(JSON.stringify(all)).not.toContain("quan.tri@example.com");
+    const recent = (await call(DADMIN, "select * from admin_recent_users(3)")) as Record<string, unknown>[];
+    expect(recent.length).toBeLessThanOrEqual(3);
+    expect(JSON.stringify(recent)).not.toContain(EMAIL);
+  });
+
+  it("tìm theo tên hiển thị (không phân biệt hoa thường, ký tự đặc biệt không phá câu tìm) và phân trang", async () => {
+    const found = (await call(DADMIN, "select * from admin_users('dùng dash', 50, 0)")) as { id: string; total: string | number }[];
+    expect(found.map((u) => u.id)).toEqual([DUSER]);
+    expect(Number(found[0].total)).toBe(1);
+    expect(await call(DADMIN, "select * from admin_users('%', 50, 0)")).toEqual([]);
+    expect(await call(DADMIN, "select * from admin_users('_', 50, 0)")).toEqual([]);
+    const page = (await call(DADMIN, "select * from admin_users('', 1, 0)")) as { total: string | number }[];
+    expect(page).toHaveLength(1);
+    expect(Number(page[0].total)).toBeGreaterThanOrEqual(3);
+  });
+
+  it("che email cả khi tên ngắn hoặc không có email", async () => {
+    expect((await db.query<{ m: string | null }>("select public.mask_email('a@x.vn') as m")).rows[0].m).toBe("a***@x.vn");
+    expect((await db.query<{ m: string | null }>("select public.mask_email('ab@x.vn') as m")).rows[0].m).toBe("a***@x.vn");
+    expect((await db.query<{ m: string | null }>("select public.mask_email(null) as m")).rows[0].m).toBeNull();
+    expect((await db.query<{ m: string | null }>("select public.mask_email('khongco') as m")).rows[0].m).toBeNull();
   });
 });

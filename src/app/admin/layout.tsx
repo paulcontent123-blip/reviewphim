@@ -1,23 +1,17 @@
 import type { Metadata } from "next";
-import Link from "next/link";
-import { requireAdmin } from "@/lib/data/admin";
+import { AdminNav } from "@/components/admin/AdminNav";
+import { guardAdminLayout } from "@/lib/data/admin";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Quản trị", robots: { index: false, follow: false } };
 
+/** Trang quản trị có thanh riêng (T41); thanh và chân trang của site được ẩn ở đường dẫn /admin. */
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
-  await requireAdmin("/admin");
+  await guardAdminLayout();
   return (
-    <div className="wrap">
-      <nav aria-label="Quản trị" className="mb-5 flex flex-wrap gap-2">
-        <Link href="/admin/phim" className="chip" prefetch={false}>
-          Phim và link xem
-        </Link>
-        <Link href="/admin/review" className="chip" prefetch={false}>
-          Review
-        </Link>
-      </nav>
-      {children}
-    </div>
+    <>
+      <AdminNav />
+      <div className="mx-auto w-full max-w-[1200px] px-4 py-6 sm:px-5">{children}</div>
+    </>
   );
 }

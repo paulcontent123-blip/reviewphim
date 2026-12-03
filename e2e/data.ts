@@ -2,7 +2,7 @@
 import { randomUUID } from "node:crypto";
 
 const FILM_SLUG = /^e2e-[0-9a-f]{8}$/;
-const USER_EMAIL = /^e2e-[0-9a-f]{8}(-admin|-pw|-rt|-pf[1-5])?@example\.com$/;
+const USER_EMAIL = /^e2e-[0-9a-f]{8}(-admin|-pw|-rt|-pf[1-9])?@example\.com$/;
 const STALE_MS = 60 * 60 * 1000;
 
 export interface TestData {
@@ -104,8 +104,8 @@ export async function createTestData(runId: string): Promise<TestData> {
   return { email, password, userId: user.id, filmId: film.id, filmSlug, optionId: option.id, watchUrl, runId, admin, reset };
 }
 
-/** Tài khoản thường thêm cho một kịch bản riêng; tag chỉ gồm -pw, -rt hoặc -pf1 đến -pf5 để removeRun dọn được. */
-export async function extraUser(runId: string, tag: "pw" | "rt" | "pf1" | "pf2" | "pf3" | "pf4" | "pf5") {
+/** Tài khoản thường thêm cho một kịch bản riêng; tag chỉ gồm -pw, -rt hoặc -pf1 đến -pf9 để removeRun dọn được. */
+export async function extraUser(runId: string, tag: "pw" | "rt" | "pf1" | "pf2" | "pf3" | "pf4" | "pf5" | "pf6" | "pf7") {
   const email = `e2e-${runId}-${tag}@example.com`;
   const password = randomUUID();
   const { id } = await call<{ id: string }>("POST", "/auth/v1/admin/users", { email, password, email_confirm: true });
