@@ -35,8 +35,12 @@ export function applyMarkdown(value: string, start: number, end: number, kind: M
     return { value: value.slice(0, a) + insert + value.slice(b), start: urlStart, end: urlStart + "https://".length };
   }
   const mark = kind === "bold" ? "**" : "*";
-  const text = selected || (kind === "bold" ? "chữ đậm" : "chữ nghiêng");
-  return { value: value.slice(0, a) + mark + text + mark + value.slice(b), start: a + mark.length, end: a + mark.length + text.length };
+  // Dấu cách ở hai đầu vùng chọn phải nằm ngoài dấu định dạng: "**chữ **" không được Markdown hiểu là in đậm.
+  const core = selected.trim();
+  const from = core ? a + selected.indexOf(core) : a;
+  const to = core ? from + core.length : b;
+  const text = core || (kind === "bold" ? "chữ đậm" : "chữ nghiêng");
+  return { value: value.slice(0, from) + mark + text + mark + value.slice(to), start: from + mark.length, end: from + mark.length + text.length };
 }
 
 /** Số từ trong nội dung (để hiện bộ đếm ở trình soạn). */

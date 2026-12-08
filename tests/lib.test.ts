@@ -890,3 +890,10 @@ describe("định dạng ngày giờ Việt Nam (T42)", () => {
     expect(formatDateTime("2026-12-03T17:30:00Z")).toMatch(/^04\/12\/2026,? 00:30$/);
   });
 });
+
+describe("thanh công cụ Markdown: dấu cách ở vùng chọn (T42)", () => {
+  it("để dấu cách nằm ngoài dấu định dạng", () => {
+    expect(applyMarkdown("a ban đầu b", 1, 10, "bold")).toEqual({ value: "a **ban đầu** b", start: 4, end: 11 });
+    expect(applyMarkdown("chữ nghiêng ", 4, 12, "italic").value).toBe("chữ *nghiêng* ");
+  });
+});
