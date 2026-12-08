@@ -5,6 +5,8 @@ export interface NavItem {
   exact?: boolean;
   /** Mục chưa có chức năng thật, chỉ hiện ở máy local và bản xem trước (T28). */
   demoOnly?: boolean;
+  /** Mục demoOnly vẫn hiện ở bản thật khi điều kiện này đúng (tin tức: đã có bài đang công khai). */
+  liveWhen?: "news";
 }
 
 /**
@@ -13,12 +15,13 @@ export interface NavItem {
  */
 const ITEMS: NavItem[] = [
   { href: "/", label: "Trang chủ", exact: true },
-  { href: "/tin-tuc", label: "Tin tức", demoOnly: true },
+  { href: "/tin-tuc", label: "Tin tức", demoOnly: true, liveWhen: "news" },
   { href: "/review", label: "Review" },
   { href: "/watchlist", label: "Watchlist" },
 ];
 
-export const navItems = (showDemo: boolean): NavItem[] => ITEMS.filter((i) => showDemo || !i.demoOnly);
+export const navItems = (showDemo: boolean, hasNews = false): NavItem[] =>
+  ITEMS.filter((i) => showDemo || !i.demoOnly || (i.liveWhen === "news" && hasNews));
 
 /** Chữ cái đầu viết hoa cho ảnh tròn của tài khoản: tên hiển thị, thiếu thì email, thiếu cả hai thì "?". */
 export function avatarLetter(displayName: string | null | undefined, email: string | null | undefined): string {

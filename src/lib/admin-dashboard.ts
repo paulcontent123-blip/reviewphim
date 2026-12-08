@@ -4,6 +4,7 @@ import { formatDate } from "./text";
 export const ADMIN_NAV: { href: string; label: string }[] = [
   { href: "/admin", label: "Dashboard" },
   { href: "/admin/review", label: "Nội dung" },
+  { href: "/admin/tin-tuc", label: "Tin tức" },
   { href: "/admin/nguoi-dung", label: "Người dùng" },
   { href: "/admin/phim", label: "Thư viện phim" },
 ];

@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { PGlite } from "@electric-sql/pglite";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 
 const A = "a1111111-1111-4111-8111-111111111111";
 const B = "b2222222-2222-4222-8222-222222222222";
@@ -36,7 +36,7 @@ const name = (uid: string, value: string) => db.query("update profiles set displ
 beforeAll(async () => {
   db = new PGlite();
   await db.exec(SUPABASE_STUB);
-  for (const f of ["0001_techspec", "0002_phase1", "0003_review_moderation", "0004_content_switch", "0005_display_name", "0006_premium", "0007_admin", "0008_no_self_like", "0009_review_feed_backdrop", "0010_watchlist", "0011_admin_dashboard"]) {
+  for (const f of ["0001_techspec", "0002_phase1", "0003_review_moderation", "0004_content_switch", "0005_display_name", "0006_premium", "0007_admin", "0008_no_self_like", "0009_review_feed_backdrop", "0010_watchlist", "0011_admin_dashboard", "0012_news"]) {
     await db.exec(readFileSync(`supabase/migrations/${f}.sql`, "utf8"));
   }
   await db.query("insert into auth.users values ($1), ($2)", [A, B]);
@@ -922,5 +922,226 @@ describe("dashboard quản trị (T41)", () => {
     expect((await db.query<{ m: string | null }>("select public.mask_email('ab@x.vn') as m")).rows[0].m).toBe("a***@x.vn");
     expect((await db.query<{ m: string | null }>("select public.mask_email(null) as m")).rows[0].m).toBeNull();
     expect((await db.query<{ m: string | null }>("select public.mask_email('khongco') as m")).rows[0].m).toBeNull();
+  });
+});
+
+describe("tin tức (T42)", () => {
+  const NADMIN = "61000000-0000-4000-8000-000000000000";
+  const NUSER = "62000000-0000-4000-8000-000000000000";
+  const BODY = "Nội dung bài tin tức đủ dài để đăng, hơn hai mươi ký tự.";
+  const ins = "insert into news (slug, title, excerpt, body, category, status, published_at) values ($1, $2, 'Tóm tắt', $3, 'phim-rap', $4, $5) returning id";
+  const add = async (slug: string, status = "draft", at: string | null = null, body = BODY) =>
+    ((await user(NADMIN, ins, [slug, "Tiêu đề " + slug, body, status, at])) as { id: string }[])[0].id;
+  const slugs = async (role: "anon" | "user" | "admin") => {
+    const sql = "select slug from news where slug like 'nt-%' order by slug";
+    const rows = role === "anon" ? await anon(sql) : await user(role === "admin" ? NADMIN : NUSER, sql);
+    return (rows as { slug: string }[]).map((r) => r.slug);
+  };
+  const wipe = () => db.query("delete from news where slug like 'nt-%'");
+
+  beforeAll(async () => {
+    await db.query("insert into auth.users (id, email) values ($1, 'bien.tap@example.com'), ($2, 'nguoi.thuong@example.com')", [NADMIN, NUSER]);
+    await db.query("update profiles set role = 'admin' where id = $1", [NADMIN]);
+  });
+  afterAll(async () => {
+    await wipe();
+    await db.query("delete from auth.users where id in ($1, $2)", [NADMIN, NUSER]);
+  });
+  afterEach(wipe);
+
+  it("khách và người thường không thêm, sửa, xóa được", async () => {
+    await expect(anon(ins, ["nt-a", "Tiêu đề a", BODY, "draft", null])).rejects.toThrow(/permission denied/);
+    await expect(user(NUSER, ins, ["nt-a", "Tiêu đề a", BODY, "draft", null])).rejects.toThrow(/row-level security/);
+    const id = await add("nt-b");
+    expect(await user(NUSER, "update news set title = 'Đổi bởi người thường' where id = $1 returning id", [id])).toEqual([]);
+    expect(await user(NUSER, "delete from news where id = $1 returning id", [id])).toEqual([]);
+    await expect(anon("update news set title = 'x' where id = $1", [id])).rejects.toThrow(/permission denied/);
+    expect((await db.query<{ title: string }>("select title from news where id = $1", [id])).rows[0].title).toBe("Tiêu đề nt-b");
+  });
+
+  it("khách chỉ đọc bài đã đăng và đã tới giờ; nháp, lịch, thùng rác chỉ admin thấy", async () => {
+    await add("nt-draft");
+    await add("nt-live", "published");
+    await add("nt-later", "published", new Date(Date.now() + 86400_000).toISOString());
+    const trashed = await add("nt-trash", "published");
+    await user(NADMIN, "update news set status = 'trashed' where id = $1", [trashed]);
+    expect(await slugs("anon")).toEqual(["nt-live"]);
+    expect(await slugs("user")).toEqual(["nt-live"]);
+    expect(await slugs("admin")).toEqual(["nt-draft", "nt-later", "nt-live", "nt-trash"]);
+  });
+
+  it("bài hẹn giờ hiện công khai khi tới giờ", async () => {
+    const id = await add("nt-timer", "published", new Date(Date.now() + 3600_000).toISOString());
+    expect(await slugs("anon")).toEqual([]);
+    await db.query("update news set published_at = now() - interval '1 minute' where id = $1", [id]);
+    expect(await slugs("anon")).toEqual(["nt-timer"]);
+  });
+
+  it("tác giả mặc định là người tạo; không đổi được tác giả hay ngày tạo", async () => {
+    const id = await add("nt-author");
+    const row = (await db.query<{ author_id: string }>("select author_id from news where id = $1", [id])).rows[0];
+    expect(row.author_id).toBe(NADMIN);
+    await expect(user(NADMIN, "update news set author_id = $1 where id = $2", [NUSER, id])).rejects.toThrow(/permission denied/);
+    await expect(user(NADMIN, "update news set created_at = now() where id = $1", [id])).rejects.toThrow(/permission denied/);
+    await expect(user(NADMIN, "update news set published_at = now(), status = 'draft' where id = $1", [id])).resolves.toBeDefined();
+  });
+
+  it("ngày đăng ghi lần đầu khi đăng, giữ nguyên khi sửa, gỡ về nháp rồi đăng lại", async () => {
+    const id = await add("nt-date");
+    const at = async () => (await db.query<{ p: string | null }>("select published_at::text as p from news where id = $1", [id])).rows[0].p;
+    expect(await at()).toBeNull();
+    await user(NADMIN, "update news set status = 'published' where id = $1", [id]);
+    const first = await at();
+    expect(first).not.toBeNull();
+    await user(NADMIN, "update news set title = 'Tiêu đề đã sửa lần hai' where id = $1", [id]);
+    expect(await at()).toBe(first);
+    await user(NADMIN, "update news set status = 'draft' where id = $1", [id]);
+    await user(NADMIN, "update news set status = 'published' where id = $1", [id]);
+    expect(await at()).toBe(first);
+  });
+
+  it("thùng rác ghi giờ bỏ vào, khôi phục thì xóa giờ", async () => {
+    const id = await add("nt-bin", "published");
+    const trashedAt = async () => (await db.query<{ t: string | null }>("select trashed_at::text as t from news where id = $1", [id])).rows[0].t;
+    expect(await trashedAt()).toBeNull();
+    await user(NADMIN, "update news set status = 'trashed' where id = $1", [id]);
+    expect(await trashedAt()).not.toBeNull();
+    await user(NADMIN, "update news set status = 'draft' where id = $1", [id]);
+    expect(await trashedAt()).toBeNull();
+  });
+
+  it("ràng buộc: đường dẫn, độ dài, thể loại, thẻ, địa chỉ https", async () => {
+    const base = (over: Record<string, unknown>) => {
+      const v = { slug: "nt-ok", title: "Tiêu đề hợp lệ", excerpt: "t", body: BODY, category: "phim-rap", tags: [] as string[], cover_url: null as string | null, source_name: null, source_url: null as string | null, ...over };
+      return user(NADMIN, "insert into news (slug, title, excerpt, body, category, tags, cover_url, source_name, source_url) values ($1, $2, $3, $4, $5, $6, $7, $8, $9)", [v.slug, v.title, v.excerpt, v.body, v.category, v.tags, v.cover_url, v.source_name, v.source_url]);
+    };
+    await expect(base({})).resolves.toBeDefined();
+    await wipe();
+    await expect(base({ slug: "Nt-Hoa" })).rejects.toThrow(/slug/);
+    await expect(base({ slug: "nt--doi" })).rejects.toThrow(/slug/);
+    await expect(base({ slug: "nt" })).rejects.toThrow(/slug/);
+    await expect(base({ title: "Ngắn" })).rejects.toThrow(/title/);
+    await expect(base({ title: "x".repeat(151) })).rejects.toThrow(/title/);
+    await expect(base({ excerpt: "x".repeat(301) })).rejects.toThrow(/excerpt/);
+    await expect(base({ body: "x".repeat(50001) })).rejects.toThrow(/body/);
+    await expect(base({ category: "khong-co" })).rejects.toThrow(/category/);
+    await expect(base({ tags: ["a"] })).rejects.toThrow(/tags/);
+    await expect(base({ tags: Array.from({ length: 11 }, (_, i) => "the-" + i) })).rejects.toThrow(/tags/);
+    await expect(base({ cover_url: "http://example.com/a.jpg" })).rejects.toThrow(/cover_url/);
+    await expect(base({ cover_url: "javascript:alert(1)" })).rejects.toThrow(/cover_url/);
+    await expect(base({ source_url: "ftp://example.com" })).rejects.toThrow(/source_url/);
+    await expect(base({ cover_url: "https://example.com/a.jpg", source_url: "https://example.com/bai" })).resolves.toBeDefined();
+  });
+
+  it("đường dẫn là duy nhất kể cả bài trong thùng rác", async () => {
+    const id = await add("nt-dup");
+    await user(NADMIN, "update news set status = 'trashed' where id = $1", [id]);
+    await expect(add("nt-dup")).rejects.toMatchObject({ code: "23505" });
+  });
+
+  it("đăng bài cần nội dung đủ dài; nháp thì không", async () => {
+    await expect(add("nt-short", "published", null, "ngắn")).rejects.toThrow(/body/);
+    await expect(add("nt-short2", "draft", null, "ngắn")).resolves.toBeDefined();
+  });
+
+  it("lịch sử sửa: lưu bản cũ khi đổi tiêu đề, tóm tắt hoặc nội dung; giữ tối đa 20; chỉ admin đọc", async () => {
+    const id = await add("nt-rev");
+    const count = async () => Number((await db.query<{ n: string }>("select count(*) n from news_revisions where news_id = $1", [id])).rows[0].n);
+    await user(NADMIN, "update news set status = 'published' where id = $1", [id]);
+    expect(await count()).toBe(0);
+    await user(NADMIN, "update news set body = $2 where id = $1", [id, "Nội dung sửa lần một, vẫn đủ dài để hợp lệ."]);
+    expect(await count()).toBe(1);
+    const old = (await db.query<{ body: string }>("select body from news_revisions where news_id = $1", [id])).rows[0].body;
+    expect(old).toBe(BODY);
+    for (let i = 0; i < 25; i++) await user(NADMIN, "update news set body = $2 where id = $1", [id, "Nội dung sửa lần " + i + ", vẫn đủ dài để hợp lệ."]);
+    expect(await count()).toBe(20);
+    expect(await user(NADMIN, "select id from news_revisions where news_id = $1", [id])).toHaveLength(20);
+    expect(await user(NUSER, "select id from news_revisions where news_id = $1", [id])).toEqual([]);
+    await expect(anon("select id from news_revisions")).rejects.toThrow(/permission denied/);
+    await expect(user(NADMIN, "insert into news_revisions (news_id, title, excerpt, body) values ($1, 'x', 'x', 'x')", [id])).rejects.toThrow(/permission denied/);
+    await db.query("delete from news where id = $1", [id]);
+    expect(await count()).toBe(0);
+  });
+
+  it("view news_feed: chỉ bài công khai, tên người đăng có dự phòng, không lộ email hay id người dùng", async () => {
+    await add("nt-feed", "published");
+    const rows = (await anon("select * from news_feed where slug = 'nt-feed'")) as Record<string, unknown>[];
+    expect(rows).toHaveLength(1);
+    expect(rows[0].author_name).toBe("Ban biên tập");
+    expect(JSON.stringify(rows)).not.toContain("bien.tap@example.com");
+    expect(Object.keys(rows[0])).not.toContain("author_id");
+    await name(NADMIN, "Người Biên Tập");
+    expect(((await anon("select author_name from news_feed where slug = 'nt-feed'")) as { author_name: string }[])[0].author_name).toBe("Người Biên Tập");
+    await add("nt-feed-draft");
+    expect(await anon("select slug from news_feed where slug = 'nt-feed-draft'")).toEqual([]);
+  });
+
+  it("đếm theo trạng thái: chỉ admin gọi được", async () => {
+    await add("nt-c1", "published");
+    await add("nt-c2", "published", new Date(Date.now() + 86400_000).toISOString());
+    await add("nt-c3");
+    await add("nt-c4");
+    const gone = await add("nt-c5", "published");
+    await user(NADMIN, "update news set status = 'trashed' where id = $1", [gone]);
+    const rows = (await user(NADMIN, "select * from admin_news_counts()")) as Record<string, string | number>[];
+    const base = (await db.query<{ n: string }>("select count(*) n from news where slug not like 'nt-%'")).rows[0].n;
+    void base;
+    const [c] = rows;
+    expect(Number(c.scheduled)).toBeGreaterThanOrEqual(1);
+    expect(Number(c.draft)).toBeGreaterThanOrEqual(2);
+    expect(Number(c.trashed)).toBeGreaterThanOrEqual(1);
+    expect(Number(c.published)).toBeGreaterThanOrEqual(1);
+    await expect(anon("select * from admin_news_counts()")).rejects.toThrow(/permission denied/);
+    await expect(user(NUSER, "select * from admin_news_counts()")).rejects.toThrow(/admin_only/);
+  });
+
+  it("thao tác hàng loạt: đúng hành động, đúng số dòng, bỏ qua dòng không hợp lệ", async () => {
+    const a = await add("nt-h1");
+    const b = await add("nt-h2");
+    const short = await add("nt-h3", "draft", null, "ngắn");
+    const bulk = async (ids: string[], action: string) => Number(((await user(NADMIN, "select admin_news_bulk($1::uuid[], $2) as n", [ids, action])) as { n: string }[])[0].n);
+    // Đăng: bài có nội dung ngắn bị bỏ qua thay vì làm hỏng cả lệnh.
+    expect(await bulk([a, b, short], "publish")).toBe(2);
+    expect(await slugs("anon")).toEqual(["nt-h1", "nt-h2"]);
+    expect(await bulk([a], "feature")).toBe(1);
+    expect(((await db.query<{ featured: boolean }>("select featured from news where id = $1", [a])).rows[0]).featured).toBe(true);
+    expect(await bulk([a], "unfeature")).toBe(1);
+    expect(await bulk([a, b], "draft")).toBe(2);
+    expect(await slugs("anon")).toEqual([]);
+    expect(await bulk([a, b], "trash")).toBe(2);
+    // Đã ở thùng rác thì bỏ vào thùng rác lần nữa không đổi gì; đăng bài trong thùng rác không được.
+    expect(await bulk([a, b], "trash")).toBe(0);
+    expect(await bulk([a], "publish")).toBe(0);
+    expect(await bulk([a], "restore")).toBe(1);
+    // Chỉ xóa vĩnh viễn được bài đang ở thùng rác.
+    expect(await bulk([a], "delete")).toBe(0);
+    expect(await bulk([b], "delete")).toBe(1);
+    expect((await db.query("select 1 from news where id = $1", [b])).rows).toEqual([]);
+    await expect(user(NADMIN, "select admin_news_bulk($1::uuid[], 'xoa-het')", [[a]])).rejects.toThrow(/invalid_action/);
+    await expect(user(NADMIN, "select admin_news_bulk($1::uuid[], 'trash')", [Array.from({ length: 201 }, () => a)])).rejects.toThrow(/too_many/);
+    await expect(user(NUSER, "select admin_news_bulk($1::uuid[], 'trash')", [[a]])).rejects.toThrow(/admin_only/);
+    await expect(anon("select admin_news_bulk(array[]::uuid[], 'trash')")).rejects.toThrow(/permission denied/);
+  });
+
+  it("dọn thùng rác: chỉ xóa bài trong thùng rác, trả số bài đã xóa", async () => {
+    const keep = await add("nt-keep");
+    const t1 = await add("nt-t1");
+    const t2 = await add("nt-t2", "published");
+    await user(NADMIN, "update news set status = 'trashed' where id in ($1, $2)", [t1, t2]);
+    const n = Number(((await user(NADMIN, "select admin_news_empty_trash() as n")) as { n: string }[])[0].n);
+    expect(n).toBeGreaterThanOrEqual(2);
+    expect((await db.query("select 1 from news where id = $1", [keep])).rows).toHaveLength(1);
+    expect((await db.query("select 1 from news where id in ($1, $2)", [t1, t2])).rows).toEqual([]);
+    await expect(user(NUSER, "select admin_news_empty_trash()")).rejects.toThrow(/admin_only/);
+  });
+
+  it("xóa tài khoản người đăng thì bài còn, tác giả để trống", async () => {
+    const tmp = "63000000-0000-4000-8000-000000000000";
+    await db.query("insert into auth.users (id) values ($1)", [tmp]);
+    await db.query("update profiles set role = 'admin' where id = $1", [tmp]);
+    const id = ((await user(tmp, ins, ["nt-orphan", "Tiêu đề nt-orphan", BODY, "published", null])) as { id: string }[])[0].id;
+    await db.query("delete from auth.users where id = $1", [tmp]);
+    expect((await db.query<{ author_id: string | null }>("select author_id from news where id = $1", [id])).rows[0].author_id).toBeNull();
+    expect(((await anon("select author_name from news_feed where slug = 'nt-orphan'")) as { author_name: string }[])[0].author_name).toBe("Ban biên tập");
   });
 });

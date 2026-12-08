@@ -1,13 +1,15 @@
 import Link from "next/link";
 import { AppCta } from "@/components/AppCta";
-import { NewsCards, NewsList } from "@/components/DemoNews";
+import { NewsList } from "@/components/DemoNews";
 import { FeaturedReviewCard } from "@/components/FeaturedReviewCard";
 import { FilmRow } from "@/components/FilmRow";
 import { HeroBanner } from "@/components/HeroBanner";
+import { HomeNews } from "@/components/HomeNews";
 import { RankingSidebar } from "@/components/RankingSidebar";
 import { SectionHeading } from "@/components/SectionHeading";
 import { WatchPlatforms } from "@/components/WatchPlatforms";
 import { listFilms, listReviews, listWatchPlatforms } from "@/lib/data";
+import { listNews } from "@/lib/data/news";
 import { showDemoSections } from "@/lib/demo-sections";
 import { GENRES } from "@/lib/genres";
 import { heroThumbs, pickHero } from "@/lib/home";
@@ -16,13 +18,14 @@ import { LIST_PAGES } from "@/lib/list-pages";
 export const revalidate = 300;
 
 export default async function HomePage() {
-  const [showing, soon, streaming, top, hot, featured] = await Promise.all([
+  const [showing, soon, streaming, top, hot, featured, news] = await Promise.all([
     listFilms({ status: "now_showing", limit: 12 }),
     listFilms({ status: "coming_soon", limit: 12 }),
     listFilms({ status: "streaming", limit: 12 }),
     listFilms({ sort: "score", limit: 10 }),
     listFilms({ sort: "votes", limit: 12 }),
     listReviews({ sort: "likes", limit: 2 }),
+    listNews({ limit: 2 }),
   ]);
   const hero = pickHero(showing, streaming, soon);
   const thumbs = heroThumbs(hero, showing, streaming, soon);
@@ -37,7 +40,7 @@ export default async function HomePage() {
       {/* Không có gì cho cột phụ thì không chừa cột trống. */}
       <div className={`grid gap-8 ${hasSidebar ? "lg:grid-cols-[minmax(0,1fr)_284px]" : ""}`}>
         <div className="min-w-0">
-          {demo && <NewsCards />}
+          <HomeNews items={news.items} demo={demo} />
           <FilmRow title="Đang hot" label="Nhiều đánh giá" films={hot} ranked href={LIST_PAGES["dang-hot"].path} />
           <FilmRow title="Đang chiếu rạp" films={showing} href={LIST_PAGES["dang-chieu"].path} />
           <FilmRow title="Sắp chiếu" films={soon} href={LIST_PAGES["sap-chieu"].path} />
@@ -69,7 +72,7 @@ export default async function HomePage() {
             <RankingSidebar films={top} />
             {demo && (
               <>
-                <NewsList />
+                {news.items.length === 0 && <NewsList />}
                 <AppCta />
               </>
             )}

@@ -28,11 +28,13 @@ export default async function AdminDashboard() {
   const quick = [
     { href: "/admin/phim?thieu=1", label: "🎬 Thêm link xem" },
     { href: "/admin/review?trang-thai=an", label: "👁 Xem review đang bị ẩn" },
+    { href: "/admin/tin-tuc/moi", label: "📰 Đăng bài tin tức" },
     { href: "/admin/nguoi-dung", label: "👥 Xem người dùng" },
   ];
   const shortcuts = [
     { href: "/admin/phim", icon: "🎬", label: "Phim và link xem", desc: "Thêm, sửa, xóa link xem và đặt vé" },
     { href: "/admin/review", icon: "✍️", label: "Review", desc: "Ẩn hoặc hiện lại bài viết" },
+    { href: "/admin/tin-tuc", icon: "📰", label: "Tin tức", desc: "Đăng bài, hẹn giờ, thùng rác, lịch sử sửa" },
     { href: "/admin/nguoi-dung", icon: "👥", label: "Người dùng", desc: "Danh sách, tìm theo tên hiển thị" },
   ];
 

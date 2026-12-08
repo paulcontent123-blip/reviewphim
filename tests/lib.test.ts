@@ -12,6 +12,8 @@ import { filmFacts, filmTags, heroTags, originalLine } from "@/lib/film-detail";
 import { heroThumbs, pickHero, platformTag, thumbInfo } from "@/lib/home";
 import { ADMIN_NAV, adminNavActive, formatCount, relativeTime } from "@/lib/admin-dashboard";
 import { avatarLetter, navItems } from "@/lib/nav";
+import { applyMarkdown, wordCount } from "@/lib/news-editor";
+import { BULK_ACTIONS, featuredSplit, isBulkAction, isoToVnLocal, monthRange, NEWS_CATEGORIES, newsExcerpt, newsState, parseAdminNewsQuery, parseMuc, parseNewsForm, parseQuickEdit, parseTag, parseTags, parseThang, readMinutes, safeBack, newsSlug, vnLocalToIso } from "@/lib/news";
 import { reviewStatusLabel, roleBadge, splitMyReviews } from "@/lib/profile";
 import { episodeLine, groupByKind, parseTab, progressOf, viewHref, WL_TABS, WL_VIEWS } from "@/lib/watchlist";
 import { LIST_PAGES } from "@/lib/list-pages";
@@ -19,7 +21,7 @@ import { parseReviewParams, REVIEW_CATEGORIES, reviewHref } from "@/lib/review-p
 import { defaultRole, loginDestination } from "@/lib/login-role";
 import { isResetPath, newPasswordError, PASSWORD_MIN, RESET_PATH } from "@/lib/password";
 import { isRanked, TOP_MIN_VOTES } from "@/lib/ranking";
-import { excerpt, initials, otherTitle, safeNext, slugify, smallBackdrop, smallPoster, starFill, unaccent, youtubeId } from "@/lib/text";
+import { excerpt, formatDateTime, initials, otherTitle, safeNext, slugify, smallBackdrop, smallPoster, starFill, unaccent, youtubeId } from "@/lib/text";
 import { filmSlug, toCast, toFilm, withoutLocked } from "@/lib/tmdb";
 import { config as sessionRefresh } from "@/proxy";
 
@@ -637,5 +639,254 @@ describe("dashboard quản trị (T41)", () => {
     expect(relativeTime(ago(30 * 86400_000), now)).toMatch(/\d{1,2}\/\d{1,2}\/2026/);
     // Giờ máy chủ lệch nhẹ về phía tương lai thì vẫn "Vừa xong".
     expect(relativeTime(new Date(now + 5000).toISOString(), now)).toBe("Vừa xong");
+  });
+});
+
+describe("tin tức (T42)", () => {
+  const form = (fields: Record<string, string>) => {
+    const f = new FormData();
+    for (const [k, v] of Object.entries(fields)) f.set(k, v);
+    return f;
+  };
+  const OK = { title: "Danh sách đề cử Oscar 2027", category: "giai-thuong", body: "Nội dung bài viết đủ dài để đăng lên trang.", status: "draft" };
+
+  it("7 thể loại cố định theo demo", () => {
+    expect(NEWS_CATEGORIES.map((c) => c.key)).toEqual(["phim-rap", "sap-ra-mat", "giai-thuong", "han-quoc", "anime-nhat", "hollywood", "phim-viet"]);
+    expect(NEWS_CATEGORIES.map((c) => c.label)).toEqual(["Phim rạp", "Phim sắp ra mắt", "Giải thưởng", "Hàn Quốc", "Anime / Nhật", "Hollywood", "Phim Việt"]);
+    expect(parseMuc("han-quoc")).toBe("han-quoc");
+    expect(parseMuc("khac")).toBeNull();
+    expect(parseMuc(["han-quoc", "phim-viet"])).toBeNull();
+    expect(parseMuc(undefined)).toBeNull();
+  });
+
+  it("đường dẫn từ tiêu đề tiếng Việt", () => {
+    expect(newsSlug("Danh sách đề cử Oscar 2027")).toBe("danh-sach-de-cu-oscar-2027");
+    expect(newsSlug("  Godzilla: Trừ Không!!! phá kỷ lục  ")).toBe("godzilla-tru-khong-pha-ky-luc");
+    expect(newsSlug("Đ đ Ư ư Ơ ơ")).toBe("d-d-u-u-o-o");
+    expect(newsSlug("---a---b---")).toBe("a-b");
+    expect(newsSlug("!!!")).toBe("bai-viet");
+    expect(newsSlug("x".repeat(200)).length).toBeLessThanOrEqual(100);
+    expect(newsSlug("Tiếng Việt có dấu hỏi ngã nặng: ẳ ẵ ặ ể ễ ệ ỉ ĩ ị ổ ỗ ộ ở ỡ ợ ử ữ ự ỷ ỹ ỵ")).toBe("tieng-viet-co-dau-hoi-nga-nang-a-a-a-e-e-e-i-i-i-o-o-o-o-o-o-u-u-u-y-y-y");
+  });
+
+  it("số phút đọc: 200 từ mỗi phút, tối thiểu 1", () => {
+    expect(readMinutes("")).toBe(1);
+    expect(readMinutes("một hai ba")).toBe(1);
+    expect(readMinutes(Array(200).fill("từ").join(" "))).toBe(1);
+    expect(readMinutes(Array(201).fill("từ").join(" "))).toBe(2);
+    expect(readMinutes(Array(1000).fill("từ").join(" "))).toBe(5);
+  });
+
+  it("trạng thái hiển thị theo ngày đăng", () => {
+    const now = Date.parse("2026-12-03T10:00:00Z");
+    const at = (ms: number) => new Date(now + ms).toISOString();
+    expect(newsState({ status: "draft", published_at: null }, now)).toBe("draft");
+    expect(newsState({ status: "published", published_at: at(-1000) }, now)).toBe("published");
+    expect(newsState({ status: "published", published_at: at(1000) }, now)).toBe("scheduled");
+    expect(newsState({ status: "trashed", published_at: at(-1000) }, now)).toBe("trashed");
+    expect(newsState({ status: "published", published_at: null }, now)).toBe("published");
+  });
+
+  it("thẻ: tách theo dấu phẩy, bỏ #, chữ thường, bỏ trùng, kiểm độ dài và số lượng", () => {
+    expect(parseTags("Oscar, #Giải Thưởng,oscar ,  ,2027")).toEqual({ tags: ["oscar", "giải thưởng", "2027"] });
+    expect(parseTags("")).toEqual({ tags: [] });
+    expect(parseTags("a, bb")).toEqual({ error: "Mỗi thẻ dài từ 2 đến 30 ký tự." });
+    expect(parseTags("x".repeat(31))).toEqual({ error: "Mỗi thẻ dài từ 2 đến 30 ký tự." });
+    expect(parseTags(Array.from({ length: 11 }, (_, i) => "the" + i).join(","))).toEqual({ error: "Tối đa 10 thẻ." });
+    expect(parseTag(" Oscar ")).toBe("oscar");
+    expect(parseTag("a")).toBeNull();
+    expect(parseTag(undefined)).toBeNull();
+  });
+
+  it("giờ nhập trong form là giờ Việt Nam", () => {
+    expect(vnLocalToIso("2026-12-05T09:30")).toBe("2026-12-05T02:30:00.000Z");
+    expect(vnLocalToIso("2026-12-05T00:15")).toBe("2026-12-04T17:15:00.000Z");
+    expect(vnLocalToIso("hỏng")).toBeNull();
+    expect(vnLocalToIso("")).toBeNull();
+    expect(isoToVnLocal("2026-12-05T02:30:00.000Z")).toBe("2026-12-05T09:30");
+    expect(isoToVnLocal("2026-12-04T17:15:00.000Z")).toBe("2026-12-05T00:15");
+    expect(isoToVnLocal(null)).toBe("");
+  });
+
+  it("tháng lọc: định dạng và khoảng thời gian theo giờ Việt Nam", () => {
+    expect(parseThang("2026-12")).toBe("2026-12");
+    expect(parseThang("2026-13")).toBeNull();
+    expect(parseThang("12/2026")).toBeNull();
+    expect(monthRange("2026-12")).toEqual({ from: "2026-11-30T17:00:00.000Z", to: "2026-12-31T17:00:00.000Z" });
+    expect(monthRange("2026-01")).toEqual({ from: "2025-12-31T17:00:00.000Z", to: "2026-01-31T17:00:00.000Z" });
+  });
+
+  it("form hợp lệ: nháp lấy đường dẫn từ tiêu đề, thẻ và ảnh được chuẩn hóa", () => {
+    const parsed = parseNewsForm(form({ ...OK, tags: "Oscar, 2027", cover_url: " https://example.com/a.jpg ", source_name: "Variety", source_url: "https://variety.com/x", featured: "on" }));
+    expect("values" in parsed).toBe(true);
+    if ("values" in parsed) {
+      expect(parsed.values).toMatchObject({
+        slug: "danh-sach-de-cu-oscar-2027",
+        title: "Danh sách đề cử Oscar 2027",
+        category: "giai-thuong",
+        tags: ["oscar", "2027"],
+        cover_url: "https://example.com/a.jpg",
+        source_name: "Variety",
+        source_url: "https://variety.com/x",
+        featured: true,
+        status: "draft",
+      });
+      expect("published_at" in parsed.values).toBe(false);
+    }
+  });
+
+  it("form: đăng ngay không gửi ngày đăng (database tự ghi), hẹn giờ gửi giờ UTC", () => {
+    const now = parseNewsForm(form({ ...OK, status: "published", publish_mode: "now" }));
+    expect("values" in now && now.values.status).toBe("published");
+    expect("values" in now && "published_at" in now.values).toBe(false);
+    const later = parseNewsForm(form({ ...OK, status: "published", publish_mode: "schedule", publish_at: "2026-12-05T09:30" }));
+    expect("values" in later && later.values.published_at).toBe("2026-12-05T02:30:00.000Z");
+    expect(parseNewsForm(form({ ...OK, status: "published", publish_mode: "schedule", publish_at: "" }))).toEqual({ error: "Hãy chọn ngày giờ đăng." });
+  });
+
+  it("form: báo lỗi tiếng Việt cho từng dữ liệu sai", () => {
+    const err = (over: Record<string, string>) => {
+      const r = parseNewsForm(form({ ...OK, ...over }));
+      return "error" in r ? r.error : null;
+    };
+    expect(err({ title: "Ngắn" })).toBe("Tiêu đề dài từ 5 đến 150 ký tự.");
+    expect(err({ title: "x".repeat(151) })).toBe("Tiêu đề dài từ 5 đến 150 ký tự.");
+    expect(err({ category: "khong-co" })).toBe("Hãy chọn thể loại trong danh sách.");
+    expect(err({ slug: "Có Dấu" })).toBe("Đường dẫn chỉ gồm chữ thường không dấu, số và dấu gạch ngang (3 đến 100 ký tự).");
+    expect(err({ slug: "ab" })).toBe("Đường dẫn chỉ gồm chữ thường không dấu, số và dấu gạch ngang (3 đến 100 ký tự).");
+    expect(err({ excerpt: "x".repeat(301) })).toBe("Tóm tắt dài tối đa 300 ký tự.");
+    expect(err({ body: "x".repeat(50001) })).toBe("Nội dung dài tối đa 50.000 ký tự.");
+    expect(err({ status: "published", body: "ngắn" })).toBe("Bài cần nội dung ít nhất 20 ký tự mới đăng được.");
+    expect(err({ cover_url: "http://example.com/a.jpg" })).toBe("Địa chỉ ảnh phải là link https đầy đủ.");
+    expect(err({ source_url: "javascript:alert(1)" })).toBe("Địa chỉ nguồn phải là link https đầy đủ.");
+    expect(err({ source_name: "x".repeat(101) })).toBe("Tên nguồn dài tối đa 100 ký tự.");
+    expect(err({ tags: "a" })).toBe("Mỗi thẻ dài từ 2 đến 30 ký tự.");
+    expect(err({ status: "trashed" })).toBe("Trạng thái không hợp lệ.");
+    expect(err({ publish_mode: "schedule", status: "published", publish_at: "hỏng" })).toBe("Hãy chọn ngày giờ đăng.");
+  });
+
+  it("danh sách quản trị: đọc tham số lọc, sắp xếp, trang; giá trị lạ về mặc định", () => {
+    expect(parseAdminNewsQuery({})).toEqual({ trangThai: "all", q: "", muc: null, thang: null, sapXep: "ngay", thuTu: "desc", trang: 1 });
+    expect(parseAdminNewsQuery({ "trang-thai": "scheduled", q: "  oscar  ", muc: "han-quoc", thang: "2026-12", "sap-xep": "tieu-de", "thu-tu": "asc", trang: "3" })).toEqual({
+      trangThai: "scheduled", q: "oscar", muc: "han-quoc", thang: "2026-12", sapXep: "tieude", thuTu: "asc", trang: 3,
+    });
+    expect(parseAdminNewsQuery({ "trang-thai": "xoa", muc: "la", thang: "2026-99", "sap-xep": "la", "thu-tu": "la", trang: "-5" }).trangThai).toBe("all");
+    expect(parseAdminNewsQuery({ trang: "abc" }).trang).toBe(1);
+    expect(parseAdminNewsQuery({ q: "x".repeat(200) }).q.length).toBe(80);
+  });
+
+  it("bài nổi bật: 1 bài lớn và tối đa 3 bài nhỏ, ưu tiên bài ghim rồi bài mới", () => {
+    const item = (id: string, featured: boolean, day: number) => ({ id, featured, published_at: "2026-12-" + String(day).padStart(2, "0") + "T00:00:00Z" });
+    const out = featuredSplit([item("a", false, 5), item("b", true, 1), item("c", false, 4), item("d", true, 2), item("e", false, 3), item("f", false, 6)]);
+    expect(out.main?.id).toBe("d");
+    expect(out.side.map((i) => i.id)).toEqual(["b", "f", "a"]);
+    expect(out.rest.map((i) => i.id)).toEqual(["c", "e"]);
+    expect(featuredSplit([])).toEqual({ main: null, side: [], rest: [] });
+    expect(featuredSplit([item("x", false, 1)])).toEqual({ main: item("x", false, 1), side: [], rest: [] });
+  });
+
+  it("trích đoạn: dùng tóm tắt, thiếu thì lấy từ nội dung đã bỏ ký hiệu Markdown", () => {
+    expect(newsExcerpt({ excerpt: "Tóm tắt ngắn", body: "Nội dung dài" })).toBe("Tóm tắt ngắn");
+    expect(newsExcerpt({ excerpt: "", body: "## Tiêu đề phụ\n\nĐoạn **đậm** với [liên kết](https://example.com) và hết." })).toBe("Tiêu đề phụ Đoạn đậm với liên kết và hết.");
+    const long = newsExcerpt({ excerpt: "", body: "từ ".repeat(200) });
+    expect(long.length).toBeLessThanOrEqual(161);
+    expect(long.endsWith("…")).toBe(true);
+  });
+});
+
+describe("mục menu Tin tức theo dữ liệu thật (T42)", () => {
+  it("bản thật hiện mục Tin tức khi đã có bài đang công khai, ngược lại ẩn", () => {
+    expect(navItems(false, true).map((i) => i.href)).toEqual(["/", "/tin-tuc", "/review", "/watchlist"]);
+    expect(navItems(false, false).map((i) => i.href)).toEqual(["/", "/review", "/watchlist"]);
+    expect(navItems(true, false).map((i) => i.href)).toContain("/tin-tuc");
+  });
+});
+
+describe("sửa nhanh và thao tác hàng loạt (T42)", () => {
+  const f = (fields: Record<string, string>) => {
+    const d = new FormData();
+    for (const [k, v] of Object.entries(fields)) d.set(k, v);
+    return d;
+  };
+  const base = { title: "Tiêu đề sửa nhanh", slug: "tieu-de-sua-nhanh", category: "phim-viet", tags: "a1, b2", status: "draft" };
+
+  it("sửa nhanh hợp lệ", () => {
+    const r = parseQuickEdit(f({ ...base, featured: "on" }));
+    expect(r).toEqual({ values: { title: "Tiêu đề sửa nhanh", slug: "tieu-de-sua-nhanh", category: "phim-viet", tags: ["a1", "b2"], featured: true, status: "draft" } });
+  });
+  it("sửa nhanh: ngày giờ là giờ Việt Nam; để trống thì không gửi", () => {
+    const r = parseQuickEdit(f({ ...base, status: "published", publish_at: "2026-12-05T09:30" }));
+    expect("values" in r && r.values.published_at).toBe("2026-12-05T02:30:00.000Z");
+    const none = parseQuickEdit(f({ ...base, status: "published" }));
+    expect("values" in none && "published_at" in none.values).toBe(false);
+  });
+  it("sửa nhanh: báo lỗi từng trường", () => {
+    const err = (o: Record<string, string>) => {
+      const r = parseQuickEdit(f({ ...base, ...o }));
+      return "error" in r ? r.error : null;
+    };
+    expect(err({ title: "Ngắn" })).toBe("Tiêu đề dài từ 5 đến 150 ký tự.");
+    expect(err({ slug: "Sai Rồi" })).toBe("Đường dẫn chỉ gồm chữ thường không dấu, số và dấu gạch ngang (3 đến 100 ký tự).");
+    expect(err({ category: "x" })).toBe("Hãy chọn thể loại trong danh sách.");
+    expect(err({ status: "trashed" })).toBe("Trạng thái không hợp lệ.");
+    expect(err({ tags: "a" })).toBe("Mỗi thẻ dài từ 2 đến 30 ký tự.");
+    expect(err({ publish_at: "hỏng" })).toBe("Ngày giờ không hợp lệ.");
+  });
+  it("hành động hàng loạt: đúng bảy hành động", () => {
+    expect(BULK_ACTIONS).toEqual(["publish", "draft", "feature", "unfeature", "trash", "restore", "delete"]);
+    expect(isBulkAction("trash")).toBe(true);
+    expect(isBulkAction("drop")).toBe(false);
+  });
+  it("địa chỉ quay lại chỉ trong /admin/tin-tuc", () => {
+    expect(safeBack("/admin/tin-tuc?trang-thai=draft&trang=2")).toBe("/admin/tin-tuc?trang-thai=draft&trang=2");
+    expect(safeBack("/admin/tin-tuc")).toBe("/admin/tin-tuc");
+    expect(safeBack("/admin/tin-tuc/abc-123")).toBe("/admin/tin-tuc/abc-123");
+    expect(safeBack("https://evil.example")).toBe("/admin/tin-tuc");
+    expect(safeBack("//evil.example")).toBe("/admin/tin-tuc");
+    expect(safeBack("/admin/nguoi-dung")).toBe("/admin/tin-tuc");
+    expect(safeBack("/admin/tin-tuc//evil")).toBe("/admin/tin-tuc");
+    expect(safeBack(undefined)).toBe("/admin/tin-tuc");
+    expect(safeBack("/admin/tin-tuc?x=1\n")).toBe("/admin/tin-tuc");
+  });
+});
+
+describe("thanh công cụ trình soạn tin tức (T42)", () => {
+  it("đậm và nghiêng: bọc phần chọn; chưa chọn thì chèn chữ mẫu và chọn sẵn", () => {
+    expect(applyMarkdown("xin chào thế giới", 4, 8, "bold")).toEqual({ value: "xin **chào** thế giới", start: 6, end: 10 });
+    expect(applyMarkdown("xin chào", 4, 8, "italic")).toEqual({ value: "xin *chào*", start: 5, end: 9 });
+    expect(applyMarkdown("ab", 1, 1, "bold")).toEqual({ value: "a**chữ đậm**b", start: 3, end: 10 });
+    expect(applyMarkdown("ab", 2, 2, "italic")).toEqual({ value: "ab*chữ nghiêng*", start: 3, end: 14 });
+  });
+  it("liên kết: bọc phần chọn và chọn sẵn phần địa chỉ", () => {
+    const r = applyMarkdown("xem trang này nhé", 4, 13, "link");
+    expect(r.value).toBe("xem [trang này](https://) nhé");
+    expect(r.value.slice(r.start, r.end)).toBe("https://");
+    const empty = applyMarkdown("", 0, 0, "link");
+    expect(empty.value).toBe("[văn bản liên kết](https://)");
+    expect(empty.value.slice(empty.start, empty.end)).toBe("https://");
+  });
+  it("tiêu đề, danh sách, trích dẫn: thêm tiền tố cho từng dòng chọn, bấm lại thì gỡ", () => {
+    expect(applyMarkdown("một\nhai\nba", 5, 5, "h2").value).toBe("một\n## hai\nba");
+    expect(applyMarkdown("một\nhai\nba", 0, 9, "ul").value).toBe("- một\n- hai\n- ba");
+    expect(applyMarkdown("- một\n- hai", 0, 11, "ul").value).toBe("một\nhai");
+    expect(applyMarkdown("trích", 0, 0, "quote").value).toBe("> trích");
+    expect(applyMarkdown("### tiêu đề", 3, 3, "h3").value).toBe("tiêu đề");
+    // Có dòng chưa có tiền tố thì thêm cho tất cả.
+    expect(applyMarkdown("- một\nhai", 0, 9, "ul").value).toBe("- - một\n- hai");
+  });
+  it("vị trí chọn ngoài phạm vi được cắt về trong chuỗi", () => {
+    expect(applyMarkdown("ab", 10, 20, "bold").value).toBe("ab**chữ đậm**");
+    expect(applyMarkdown("ab", -5, 1, "bold").value).toBe("**a**b");
+  });
+  it("đếm từ", () => {
+    expect(wordCount("")).toBe(0);
+    expect(wordCount("  một   hai\nba ")).toBe(3);
+  });
+});
+
+describe("định dạng ngày giờ Việt Nam (T42)", () => {
+  it("ngày giờ theo múi giờ Việt Nam", () => {
+    expect(formatDateTime("2026-12-03T07:05:00Z")).toMatch(/^03\/12\/2026,? 14:05$/);
+    expect(formatDateTime("2026-12-03T17:30:00Z")).toMatch(/^04\/12\/2026,? 00:30$/);
   });
 });

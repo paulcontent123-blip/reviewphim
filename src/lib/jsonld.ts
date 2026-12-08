@@ -1,4 +1,5 @@
 import { siteUrl } from "@/lib/env";
+import { categoryByKey, type NewsArticle, newsExcerpt } from "@/lib/news";
 import { excerpt } from "@/lib/text";
 import type { FilmDetail, Review } from "@/lib/types";
 
@@ -50,3 +51,21 @@ export function reviewJsonLd(r: Review) {
 
 /** Thoát "<" để nội dung người dùng không đóng được thẻ script. */
 export const serializeJsonLd = (data: unknown) => JSON.stringify(data).replace(/</g, "\\u003c");
+
+export function newsArticleJsonLd(article: NewsArticle) {
+  return {
+    "@context": "https://schema.org",
+    "@type": "NewsArticle",
+    headline: article.title,
+    url: `${siteUrl}/tin-tuc/${article.slug}`,
+    mainEntityOfPage: `${siteUrl}/tin-tuc/${article.slug}`,
+    datePublished: article.published_at,
+    dateModified: article.updated_at,
+    image: article.cover_url ? [article.cover_url] : undefined,
+    description: newsExcerpt(article),
+    articleSection: categoryByKey(article.category)?.label,
+    keywords: article.tags.length ? article.tags.join(", ") : undefined,
+    author: { "@type": "Person", name: article.author_name },
+    publisher: { "@type": "Organization", name: "ReviewPhim.vn" },
+  };
+}

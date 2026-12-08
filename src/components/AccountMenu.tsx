@@ -2,20 +2,17 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import useSWR from "swr";
 import { avatarLetter } from "@/lib/nav";
 import { browserClient } from "@/lib/supabase/browser";
 import type { SessionUser } from "@/store/auth";
 import { DropdownMenu, MENU_ITEM } from "./DropdownMenu";
+import { useProfile } from "./useProfile";
 
 /** Ảnh tròn chữ cái đầu và menu tài khoản (Watchlist, Quản trị cho admin, Đăng xuất), theo demo v4. */
 export function AccountMenu({ user }: { user: SessionUser }) {
   const router = useRouter();
   // Tên hiển thị và quyền admin chỉ để vẽ giao diện; quyền thật do server và database kiểm tra.
-  const { data: profile } = useSWR(["profile", user.id], async ([, id]) => {
-    const { data } = await browserClient()!.from("profiles").select("display_name, role").eq("id", id).maybeSingle();
-    return { name: (data?.display_name as string | null) ?? null, isAdmin: data?.role === "admin" };
-  });
+  const profile = useProfile(user);
 
   return (
     <DropdownMenu

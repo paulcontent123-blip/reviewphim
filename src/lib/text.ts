@@ -69,3 +69,11 @@ export function formatDate(iso: string): string {
 }
 
 export const isUuid = (s: string) => /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(s);
+
+/** Ngày giờ theo giờ Việt Nam, ví dụ "03/12/2026 14:05" (ghép từng phần để thứ tự không đổi theo phiên bản trình duyệt). */
+export function formatDateTime(iso: string): string {
+  const parts = new Intl.DateTimeFormat("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", hour12: false }).formatToParts(new Date(iso));
+  const get = (type: string) => parts.find((p) => p.type === type)?.value ?? "";
+  const hour = get("hour") === "24" ? "00" : get("hour");
+  return `${get("day")}/${get("month")}/${get("year")} ${hour}:${get("minute")}`;
+}

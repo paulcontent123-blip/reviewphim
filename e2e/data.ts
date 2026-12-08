@@ -2,6 +2,7 @@
 import { randomUUID } from "node:crypto";
 
 const FILM_SLUG = /^e2e-[0-9a-f]{8}$/;
+const NEWS_SLUG = /^e2e-[0-9a-f]{8}-[a-z0-9-]+$/;
 const USER_EMAIL = /^e2e-[0-9a-f]{8}(-admin|-pw|-rt|-pf[1-9])?@example\.com$/;
 const STALE_MS = 60 * 60 * 1000;
 
@@ -60,7 +61,23 @@ export async function assertPostingOn(): Promise<void> {
 type Item = { name: string; createdAt: string };
 
 /** Xóa phim và tài khoản thử thỏa điều kiện, cùng lượt click và review của chúng. */
+/** Bài tin tức thử (slug e2e-<runId>-...). Bảng news chỉ có sau migration 0012; chưa có thì bỏ qua để các test khác vẫn chạy được. */
+async function removeNews(match: (item: Item) => boolean): Promise<void> {
+  let list: { id: string; slug: string; created_at: string }[];
+  try {
+    list = await rows<{ id: string; slug: string; created_at: string }>("news?select=id,slug,created_at&slug=like.e2e-*");
+  } catch (e) {
+    if (String(e).includes("PGRST205") || String(e).includes("42P01")) return;
+    throw e;
+  }
+  for (const n of list) {
+    if (!NEWS_SLUG.test(n.slug) || !match({ name: n.slug, createdAt: n.created_at })) continue;
+    await drop(`news?id=eq.${n.id}`);
+  }
+}
+
 async function remove(match: (item: Item) => boolean): Promise<void> {
+  await removeNews(match);
   const films = await rows<{ id: string; slug: string; created_at: string }>("films?select=id,slug,created_at&slug=like.e2e-*");
   for (const f of films) {
     if (!FILM_SLUG.test(f.slug) || !match({ name: f.slug, createdAt: f.created_at })) continue;
@@ -136,6 +153,23 @@ export async function seedReview(authorId: string, filmId: string, title: string
 /** Ẩn bài như quản trị (để thử trang cá nhân hiện bài bị ẩn). */
 export async function hideReview(slug: string): Promise<void> {
   await call("PATCH", `/rest/v1/reviews?slug=eq.${slug}&select=id`, { status: "hidden" });
+}
+
+/** Bài tin tức thử tạo sẵn bằng khóa secret (slug e2e-<runId>-<key>); over ghi đè trường mặc định. */
+export async function seedNews(runId: string, key: string, over: Record<string, unknown> = {}): Promise<{ id: string; slug: string; title: string }> {
+  const slug = `e2e-${runId}-${key}`;
+  const title = `Tin thử ${key} ${runId}`;
+  const [row] = await call<{ id: string }[]>("POST", "/rest/v1/news?select=id", {
+    slug,
+    title,
+    excerpt: "Tóm tắt tin thử.",
+    body: "Nội dung tin thử do test tự động tạo, đủ dài để đăng.",
+    category: "phim-viet",
+    status: "published",
+    tags: [`e2e-${runId}`],
+    ...over,
+  });
+  return { id: row.id, slug, title };
 }
 
 /** Dữ liệu do global-setup tạo, truyền sang tiến trình chạy test qua biến môi trường. */
