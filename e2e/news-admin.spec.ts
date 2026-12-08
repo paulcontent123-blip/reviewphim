@@ -12,6 +12,8 @@ const adminPage = async (page: Page, path = "/admin/tin-tuc") => {
 };
 const rowOf = (page: Page, title: string) => page.getByRole("row").filter({ hasText: title });
 const notice = (page: Page) => page.getByRole("status").first();
+// Next.js luôn có sẵn một phần tử role="alert" để đọc tên trang khi chuyển trang.
+const errorAlert = (page: Page) => page.locator('[role="alert"]:not(#__next-route-announcer__)');
 const bulk = async (page: Page, action: string) => {
   await page.getByLabel("Thao tác hàng loạt").selectOption(action);
   await page.getByRole("button", { name: "Áp dụng" }).click();
@@ -104,9 +106,9 @@ test("soạn bài: vòng đời nháp, đăng, sửa kèm lịch sử, hẹn gi�
   // Có thay đổi chưa lưu thì rời trang bị cảnh báo.
   expect(await page.evaluate(() => !window.dispatchEvent(new Event("beforeunload", { cancelable: true })))).toBe(true);
   await page.getByRole("button", { name: "Cập nhật" }).click();
-  await expect(notice(page)).toContainText("Đã đăng bài");
+  // Thông báo của lần đăng trước vẫn còn trên màn hình nên phải chờ chính dữ liệu đổi.
+  await expect.poll(async () => (await dbRow(slug)).title).toBe(`${title} (đã sửa)`);
   const edited = await dbRow(slug);
-  expect(edited.title).toBe(`${title} (đã sửa)`);
   expect(edited.published_at).toBe(live.published_at);
   expect(await rows(`news_revisions?select=id&news_id=eq.${edited.id}`)).toHaveLength(1);
 
@@ -117,7 +119,7 @@ test("soạn bài: vòng đời nháp, đăng, sửa kèm lịch sử, hẹn gi�
   await expect(content).toHaveValue("Nội dung **ban đầu** của bài thử vòng đời, đủ dài để đăng.");
   expect((await dbRow(slug)).body).toBe("Nội dung đã sửa của bài thử vòng đời, vẫn đủ dài để đăng.");
 
-  // Hẹn giờ: khách chưa thấy.
+  // Hẹn giờ: khách chưa thấy. Lần lưu này mang theo tiêu đề của bản vừa khôi phục.
   await page.getByRole("radio", { name: "Lên lịch" }).check();
   await expect(page.getByRole("button", { name: "Lên lịch", exact: true })).toBeVisible();
   await page.getByLabel("Ngày giờ đăng (giờ Việt Nam)").fill(isoToVnLocal(new Date(Date.now() + 86400_000).toISOString()));
@@ -128,7 +130,7 @@ test("soạn bài: vòng đời nháp, đăng, sửa kèm lịch sử, hẹn gi�
   expect(Date.parse(scheduled.published_at as string)).toBeGreaterThan(Date.now());
   expect((await request.get(`/tin-tuc/${slug}`)).status()).toBe(404);
   await page.goto(`/admin/tin-tuc?q=${runId}&trang-thai=scheduled`);
-  await expect(rowOf(page, `${title} (đã sửa)`)).toContainText("— Đã lên lịch");
+  await expect(rowOf(page, title)).toContainText("— Đã lên lịch");
 
   // Đăng ngay bài đang hẹn giờ: ngày đăng về bây giờ, khách thấy ngay.
   await page.goto(`/admin/tin-tuc/${scheduled.id}`);
@@ -155,10 +157,10 @@ test("soạn bài: vòng đời nháp, đăng, sửa kèm lịch sử, hẹn gi�
 
   // Xóa vĩnh viễn từ Thùng rác.
   await page.goto(`/admin/tin-tuc?q=${runId}`);
-  await rowOf(page, `${title} (đã sửa)`).getByRole("button", { name: "Bỏ vào thùng rác" }).click();
+  await rowOf(page, title).getByRole("button", { name: "Bỏ vào thùng rác" }).click();
   await expect(notice(page)).toHaveText("1 bài đã bỏ vào thùng rác.");
   await page.goto(`/admin/tin-tuc?q=${runId}&trang-thai=trashed`);
-  await rowOf(page, `${title} (đã sửa)`).getByRole("button", { name: "Xóa vĩnh viễn" }).click();
+  await rowOf(page, title).getByRole("button", { name: "Xóa vĩnh viễn" }).click();
   await expect(notice(page)).toHaveText("1 bài đã bị xóa vĩnh viễn.");
   expect(await rows(`news?select=id&slug=eq.${slug}`)).toEqual([]);
 });
@@ -167,7 +169,7 @@ test("soạn bài: báo lỗi tiếng Việt và giữ nguyên nội dung đã n
   const { runId } = testData();
   const taken = await seedNews(runId, "trung-duong-dan");
   await adminPage(page, "/admin/tin-tuc/moi");
-  const alert = page.getByRole("alert");
+  const alert = errorAlert(page);
   const title = page.getByLabel("Tiêu đề", { exact: true });
   const content = page.getByLabel("Nội dung", { exact: true });
 
@@ -199,17 +201,18 @@ test("soạn bài: báo lỗi tiếng Việt và giữ nguyên nội dung đã n
 
 test("màn hình Bài viết: số lượng theo trạng thái, tìm, lọc thể loại và tháng, sắp xếp, hành động từng dòng", async ({ page }) => {
   const { runId } = testData();
+  const mark = `ds-${runId}`;
   const tomorrow = new Date(Date.now() + 86400_000).toISOString();
-  const alpha = await seedNews(runId, "alpha", { title: `Alpha ${runId}`, category: "han-quoc" });
-  const beta = await seedNews(runId, "beta", { title: `Beta ${runId}`, status: "draft", category: "han-quoc" });
-  const gamma = await seedNews(runId, "gamma", { title: `Gamma ${runId}`, published_at: tomorrow, category: "phim-viet" });
+  const alpha = await seedNews(runId, "alpha", { title: `Alpha ${mark}`, category: "han-quoc" });
+  const beta = await seedNews(runId, "beta", { title: `Beta ${mark}`, status: "draft", category: "han-quoc" });
+  const gamma = await seedNews(runId, "gamma", { title: `Gamma ${mark}`, published_at: tomorrow, category: "phim-viet" });
   await adminPage(page);
 
   const status = page.getByRole("navigation", { name: "Lọc trạng thái" });
   for (const label of ["Tất cả", "Đã đăng", "Đã lên lịch", "Nháp", "Thùng rác"]) await expect(status.getByRole("link", { name: new RegExp(`^${label} \\(\\d`) })).toBeVisible();
   await expect(status.getByRole("link", { name: /^Tất cả/ })).toHaveAttribute("aria-current", "page");
 
-  const q = `q=${runId}`;
+  const q = `q=${mark}`;
   // Chỉ lọc "Tất cả": thấy cả ba, không có bài thùng rác.
   await page.goto(`/admin/tin-tuc?${q}`);
   for (const t of [alpha, beta, gamma]) await expect(rowOf(page, t.title)).toBeVisible();
@@ -235,20 +238,20 @@ test("màn hình Bài viết: số lượng theo trạng thái, tìm, lọc th�
 
   // Bộ lọc dạng form (không cần JavaScript) giữ lại giá trị đã chọn.
   await page.goto("/admin/tin-tuc");
-  await page.getByRole("searchbox", { name: "Tìm bài viết" }).fill(runId);
+  await page.getByRole("searchbox", { name: "Tìm bài viết" }).fill(mark);
   await page.getByLabel("Lọc theo thể loại").selectOption("phim-viet");
   await page.getByRole("button", { name: "Lọc" }).click();
-  await expect(page).toHaveURL(new RegExp(`q=${runId}.*muc=phim-viet`));
+  await expect(page).toHaveURL(new RegExp(`q=${mark}.*muc=phim-viet`));
   await expect(rowOf(page, gamma.title)).toBeVisible();
   await expect(rowOf(page, alpha.title)).toHaveCount(0);
-  await expect(page.getByRole("searchbox", { name: "Tìm bài viết" })).toHaveValue(runId);
+  await expect(page.getByRole("searchbox", { name: "Tìm bài viết" })).toHaveValue(mark);
 
   // Sắp xếp theo tiêu đề tăng và giảm.
-  const titles = async () => (await page.getByRole("row").filter({ hasText: runId }).locator("strong").allInnerTexts()).map((s) => s.split(" — ")[0].trim());
+  const titles = async () => (await page.getByRole("row").filter({ hasText: mark }).locator("strong").allInnerTexts()).map((s) => s.split(" — ")[0].trim());
   await page.goto(`/admin/tin-tuc?${q}&sap-xep=tieu-de&thu-tu=asc`);
-  expect(await titles()).toEqual([`Alpha ${runId}`, `Beta ${runId}`, `Gamma ${runId}`]);
+  expect(await titles()).toEqual([`Alpha ${mark}`, `Beta ${mark}`, `Gamma ${mark}`]);
   await page.goto(`/admin/tin-tuc?${q}&sap-xep=tieu-de`);
-  expect(await titles()).toEqual([`Gamma ${runId}`, `Beta ${runId}`, `Alpha ${runId}`]);
+  expect(await titles()).toEqual([`Gamma ${mark}`, `Beta ${mark}`, `Alpha ${mark}`]);
 
   // Thao tác dưới tiêu đề đúng đích đến.
   await page.goto(`/admin/tin-tuc?${q}`);
@@ -260,19 +263,20 @@ test("màn hình Bài viết: số lượng theo trạng thái, tìm, lọc th�
 
 test("thao tác hàng loạt: ghim, bỏ ghim, đăng, thùng rác, khôi phục, xóa vĩnh viễn, báo thiếu lựa chọn", async ({ page, request }) => {
   const { runId } = testData();
-  const a = await seedNews(runId, "bulk-a", { title: `Hàng loạt A ${runId}` });
-  const b = await seedNews(runId, "bulk-b", { title: `Hàng loạt B ${runId}` });
-  const c = await seedNews(runId, "bulk-c", { title: `Hàng loạt C ${runId}`, status: "draft" });
-  await adminPage(page, `/admin/tin-tuc?q=${runId}`);
+  const mark = `bulk-${runId}`;
+  const a = await seedNews(runId, "bulk-a", { title: `Hàng loạt A ${mark}` });
+  const b = await seedNews(runId, "bulk-b", { title: `Hàng loạt B ${mark}` });
+  const c = await seedNews(runId, "bulk-c", { title: `Hàng loạt C ${mark}`, status: "draft" });
+  await adminPage(page, `/admin/tin-tuc?q=${mark}`);
   const pick = (t: { title: string }) => page.getByLabel(`Chọn ${t.title}`).check();
 
   // Thiếu lựa chọn.
   await page.getByLabel("Thao tác hàng loạt").selectOption("feature");
   await page.getByRole("button", { name: "Áp dụng" }).click();
-  await expect(page.getByRole("alert")).toHaveText("Hãy chọn ít nhất một bài.");
+  await expect(errorAlert(page)).toHaveText("Hãy chọn ít nhất một bài.");
   await pick(a);
   await page.getByRole("button", { name: "Áp dụng" }).click();
-  await expect(page.getByRole("alert")).toHaveText("Hãy chọn một thao tác.");
+  await expect(errorAlert(page)).toHaveText("Hãy chọn một thao tác.");
 
   // Ghim hai bài, rồi bỏ ghim.
   await pick(a);
@@ -306,7 +310,7 @@ test("thao tác hàng loạt: ghim, bỏ ghim, đăng, thùng rác, khôi phục
   expect([(await dbRow(a.slug)).status, (await dbRow(b.slug)).status]).toEqual(["trashed", "trashed"]);
 
   // Trong Thùng rác chỉ có Khôi phục và Xóa vĩnh viễn.
-  await page.goto(`/admin/tin-tuc?q=${runId}&trang-thai=trashed`);
+  await page.goto(`/admin/tin-tuc?q=${mark}&trang-thai=trashed`);
   await expect(page.getByLabel("Thao tác hàng loạt").locator("option")).toHaveText(["Thao tác hàng loạt", "Khôi phục", "Xóa vĩnh viễn"]);
   await pick(a);
   await bulk(page, "restore");
@@ -363,13 +367,15 @@ test("quản trị tin tức: thao tác dưới tiêu đề hiện khi rê chu�
   const row = await seedNews(runId, "layout", { title: `Bố cục ${runId}` });
   await adminPage(page, `/admin/tin-tuc?q=${runId}`);
   const edit = rowOf(page, row.title).getByRole("button", { name: "Sửa nhanh" });
-  await expect(edit).toHaveCSS("opacity", "0");
+  const actions = edit.locator("..");
+  await page.mouse.move(0, 0);
+  await expect(actions).toHaveCSS("opacity", "0");
   await rowOf(page, row.title).hover();
-  await expect(edit).toHaveCSS("opacity", "1");
+  await expect(actions).toHaveCSS("opacity", "1");
 
   await page.setViewportSize({ width: 360, height: 800 });
   await page.goto(`/admin/tin-tuc?q=${runId}`);
-  await expect(edit).toHaveCSS("opacity", "1");
+  await expect(actions).toHaveCSS("opacity", "1");
   expect((await edit.boundingBox())?.height).toBeGreaterThanOrEqual(44);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
   await page.goto("/admin/tin-tuc/moi");

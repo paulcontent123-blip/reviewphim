@@ -71,7 +71,7 @@ test("trang bài: nhãn thể loại và liên kết bài cùng thể loại", a
   const a = await seedNews(runId, "rel-a", { category: "giai-thuong" });
   const b = await seedNews(runId, "rel-b", { category: "giai-thuong" });
   await page.goto(`/tin-tuc/${a.slug}`);
-  await expect(page.locator("article").getByRole("link", { name: "Giải thưởng" })).toHaveAttribute("href", "/tin-tuc?muc=giai-thuong");
+  await expect(page.locator("article").getByRole("link", { name: "Giải thưởng", exact: true })).toHaveAttribute("href", "/tin-tuc?muc=giai-thuong");
   const related = page.getByRole("region", { name: "Bài cùng thể loại" });
   await expect(related.getByRole("link", { name: new RegExp(b.title) })).toBeVisible();
   await expect(related.getByRole("link", { name: new RegExp(a.title) })).toHaveCount(0);

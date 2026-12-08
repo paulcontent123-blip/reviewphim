@@ -169,7 +169,7 @@ export async function seedNews(runId: string, key: string, over: Record<string, 
     tags: [`e2e-${runId}`],
     ...over,
   });
-  return { id: row.id, slug, title };
+  return { id: row.id, slug, title: String(over.title ?? title) };
 }
 
 /** Dữ liệu do global-setup tạo, truyền sang tiến trình chạy test qua biến môi trường. */

@@ -72,11 +72,6 @@ export function NewsEditor({ news, revisions = [], notice, nowIso }: { news?: Ad
 
   const onSubmit = (e: FormEvent<HTMLFormElement>) => {
     const submitter = (e.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null;
-    // Nút có formAction riêng (Bỏ vào thùng rác) để React tự chạy hành động của nút đó.
-    if (submitter?.dataset.native === "true") {
-      dirty.current = false;
-      return;
-    }
     e.preventDefault();
     dirty.current = false;
     const data = new FormData(e.currentTarget, submitter);
@@ -102,7 +97,7 @@ export function NewsEditor({ news, revisions = [], notice, nowIso }: { news?: Ad
     touch();
   };
 
-  const mainLabel = mode === "schedule" ? "Lên lịch" : state0 === "published" || state0 === "scheduled" ? "Cập nhật" : "Đăng";
+  const mainLabel = mode === "schedule" ? "Lên lịch" : state0 === "published" ? "Cập nhật" : "Đăng";
   const stateLabel = !news ? "Bài mới" : state0 === "published" ? "Đã đăng" : state0 === "scheduled" ? "Đã lên lịch" : "Nháp";
   const coverOk = cover !== "" && validHttps(cover);
 
@@ -111,7 +106,6 @@ export function NewsEditor({ news, revisions = [], notice, nowIso }: { news?: Ad
       <form id="news-form" onSubmit={onSubmit} className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_300px]">
         <input type="hidden" name="id" value={news?.id ?? ""} />
         <input type="hidden" name="slug" value={slugValue} />
-        <input type="hidden" name="back" value="/admin/tin-tuc" />
 
         <div className="min-w-0 space-y-4">
           {notice && (
@@ -273,11 +267,7 @@ export function NewsEditor({ news, revisions = [], notice, nowIso }: { news?: Ad
             {news && (
               <button
                 type="submit"
-                formAction={bulkNews}
-                formNoValidate
-                data-native="true"
-                name="row_action"
-                value={`trash:${news.id}`}
+                form="news-trash-form"
                 className="mt-3 inline-flex min-h-[44px] items-center text-sm font-medium text-crimson underline"
               >
                 Bỏ vào thùng rác
@@ -332,6 +322,13 @@ export function NewsEditor({ news, revisions = [], notice, nowIso }: { news?: Ad
           </section>
         </aside>
       </form>
+      {/* Form riêng: nút có formAction là hàm thì React bỏ name/value của nút, server không biết xóa bài nào. */}
+      {news && (
+        <form id="news-trash-form" action={bulkNews} onSubmit={() => { dirty.current = false; }}>
+          <input type="hidden" name="row_action" value={`trash:${news.id}`} />
+          <input type="hidden" name="back" value="/admin/tin-tuc" />
+        </form>
+      )}
       <RevisionList revisions={revisions} onRestore={restore} />
     </>
   );
