@@ -611,8 +611,8 @@ describe("trang cá nhân (T39)", () => {
 
 describe("dashboard quản trị (T41)", () => {
   it("mục thanh quản trị: đúng thứ tự, địa chỉ có thật", () => {
-    expect(ADMIN_NAV.map((i) => i.href)).toEqual(["/admin", "/admin/review", "/admin/nguoi-dung", "/admin/phim"]);
-    expect(ADMIN_NAV.map((i) => i.label)).toEqual(["Dashboard", "Nội dung", "Người dùng", "Thư viện phim"]);
+    expect(ADMIN_NAV.map((i) => i.href)).toEqual(["/admin", "/admin/review", "/admin/tin-tuc", "/admin/nguoi-dung", "/admin/phim"]);
+    expect(ADMIN_NAV.map((i) => i.label)).toEqual(["Dashboard", "Nội dung", "Tin tức", "Người dùng", "Thư viện phim"]);
   });
   it("mục đang xem: Dashboard chỉ đúng /admin, mục khác gồm cả trang con", () => {
     expect(adminNavActive("/admin", "/admin")).toBe(true);
