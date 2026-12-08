@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { testEpisodes } from "@/lib/video-test";
 import { canPostContent, CONTENT_OFF_MESSAGE, isPostingOff } from "@/lib/content";
 import { nameFormatError, nameSaveError, normalizeName } from "@/lib/display-name";
 import { movieJsonLd, reviewJsonLd, serializeJsonLd } from "@/lib/jsonld";
@@ -888,5 +889,22 @@ describe("định dạng ngày giờ Việt Nam (T42)", () => {
   it("ngày giờ theo múi giờ Việt Nam", () => {
     expect(formatDateTime("2026-12-03T07:05:00Z")).toMatch(/^03\/12\/2026,? 14:05$/);
     expect(formatDateTime("2026-12-03T17:30:00Z")).toMatch(/^04\/12\/2026,? 00:30$/);
+  });
+});
+
+describe("trang thử video (T44)", () => {
+  const a = "05d83eec-c64c-4524-953d-7381976fe5fe";
+  const b = "11111111-2222-3333-4444-555555555555";
+  it("tạo danh sách tập theo thứ tự khai báo", () => {
+    expect(testEpisodes("835135", ` ${a} , ${b} `)).toEqual([
+      { number: 1, id: a, src: `https://iframe.mediadelivery.net/embed/835135/${a}` },
+      { number: 2, id: b, src: `https://iframe.mediadelivery.net/embed/835135/${b}` },
+    ]);
+  });
+  it("bỏ ID sai định dạng; thiếu cấu hình hoặc library sai thì rỗng", () => {
+    expect(testEpisodes("835135", `abc,${a},../x`).map((e) => e.id)).toEqual([a]);
+    expect(testEpisodes(undefined, a)).toEqual([]);
+    expect(testEpisodes("835135", undefined)).toEqual([]);
+    expect(testEpisodes("83/..", a)).toEqual([]);
   });
 });
