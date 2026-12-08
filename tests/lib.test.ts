@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { testEpisodes } from "@/lib/video-test";
 import { canPostContent, CONTENT_OFF_MESSAGE, isPostingOff } from "@/lib/content";
 import { nameFormatError, nameSaveError, normalizeName } from "@/lib/display-name";
 import { movieJsonLd, reviewJsonLd, serializeJsonLd } from "@/lib/jsonld";
@@ -895,5 +896,22 @@ describe("thanh công cụ Markdown: dấu cách ở vùng chọn (T42)", () => 
   it("để dấu cách nằm ngoài dấu định dạng", () => {
     expect(applyMarkdown("a ban đầu b", 1, 10, "bold")).toEqual({ value: "a **ban đầu** b", start: 4, end: 11 });
     expect(applyMarkdown("chữ nghiêng ", 4, 12, "italic").value).toBe("chữ *nghiêng* ");
+  });
+});
+
+describe("trang thử video (T44)", () => {
+  const a = "05d83eec-c64c-4524-953d-7381976fe5fe";
+  const b = "11111111-2222-3333-4444-555555555555";
+  it("tạo danh sách tập theo thứ tự khai báo", () => {
+    expect(testEpisodes("835135", ` ${a} , ${b} `)).toEqual([
+      { number: 1, id: a, src: `https://iframe.mediadelivery.net/embed/835135/${a}` },
+      { number: 2, id: b, src: `https://iframe.mediadelivery.net/embed/835135/${b}` },
+    ]);
+  });
+  it("bỏ ID sai định dạng; thiếu cấu hình hoặc library sai thì rỗng", () => {
+    expect(testEpisodes("835135", `abc,${a},../x`).map((e) => e.id)).toEqual([a]);
+    expect(testEpisodes(undefined, a)).toEqual([]);
+    expect(testEpisodes("835135", undefined)).toEqual([]);
+    expect(testEpisodes("83/..", a)).toEqual([]);
   });
 });
