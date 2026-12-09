@@ -10,6 +10,9 @@ import { useAuth } from "@/store/auth";
 import { ShareButton } from "./ShareButton";
 import { useCanPost } from "./useCanPost";
 
+// Hành động dạng chữ nhỏ không viền như demo; vùng bấm vẫn cao 44px.
+const ACT = "inline-flex min-h-[44px] items-center gap-1 px-2 text-[11.5px] text-fg3 transition-colors hover:text-goldtext disabled:opacity-50";
+
 /** Thích, chia sẻ, xóa bài của mình. Trạng thái "đã thích" đọc theo phiên người dùng nên bài vẫn lưu cache được. */
 export function PostActions({ postId, authorId, likes, createdAt, hideShare }: { postId: string; authorId: string; likes: number; createdAt: string; hideShare?: boolean }) {
   const user = useAuth((s) => s.user);
@@ -44,19 +47,19 @@ export function PostActions({ postId, authorId, likes, createdAt, hideShare }: {
 
   return (
     <div>
-      <div className="flex flex-wrap items-center gap-1">
+      <div className="flex flex-wrap items-center gap-x-1">
         {user === null ? (
-          <Link href="/dang-nhap?next=%2Fcong-dong" className="btn-ghost" prefetch={false}>
-            ♡ {likes} Thích
+          <Link href="/dang-nhap?next=%2Fcong-dong" className={ACT} aria-label={`Thích (${likes})`} prefetch={false}>
+            <span aria-hidden>🤍</span> {likes}
           </Link>
         ) : (
-          <button type="button" className="btn-ghost" disabled={pending || (!liked && canPost === false)} aria-pressed={liked} onClick={toggle}>
-            {liked ? "♥" : "♡"} {likes} Thích
+          <button type="button" className={`${ACT} ${liked ? "text-crimson" : ""}`} aria-label={`Thích (${likes})`} disabled={pending || (!liked && canPost === false)} aria-pressed={liked} onClick={toggle}>
+            <span aria-hidden>{liked ? "❤️" : "🤍"}</span> {likes}
           </button>
         )}
-        {!hideShare && <ShareButton title="Bài trên Cộng đồng ReviewPhim" path={sharePath} className="btn-ghost" statusClass="text-fg3" />}
+        {!hideShare && <ShareButton title="Bài trên Cộng đồng ReviewPhim" path={sharePath} className={ACT} statusClass="text-fg3" label="↗ Chia sẻ" />}
         {mine && (
-          <button type="button" className="btn-ghost ml-auto text-crimson" disabled={pending} onClick={remove}>
+          <button type="button" className={`${ACT} ml-auto text-crimson`} disabled={pending} onClick={remove}>
             Xóa
           </button>
         )}

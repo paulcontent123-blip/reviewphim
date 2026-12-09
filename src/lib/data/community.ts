@@ -16,6 +16,7 @@ export interface Post {
   author_role: string;
   film_slug: string | null;
   film_title: string | null;
+  film_year?: number | null;
 }
 
 export interface TagCount {
@@ -71,6 +72,10 @@ export async function listPosts({
     query = query.lt("created_at", before);
   }
   const list = rows<Post>(await query.order("created_at", { ascending: false }).order("id").limit(POSTS_PER_PAGE + 1));
+  // Năm phim cho nhãn "Tên phim · năm" (view post_feed không có cột này).
+  const slugs = [...new Set(list.map((p) => p.film_slug).filter((s): s is string => Boolean(s)))];
+  const years = slugs.length ? rows<{ slug: string; year: number | null }>(await publicClient().from("films").select("slug,year").in("slug", slugs)) : [];
+  for (const p of list) p.film_year = years.find((y) => y.slug === p.film_slug)?.year ?? null;
   // Trending là bảng xếp hạng, không có trang tiếp theo.
   return { posts: list.slice(0, POSTS_PER_PAGE), hasMore: muc !== "trending" && list.length > POSTS_PER_PAGE };
 }

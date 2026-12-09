@@ -9,6 +9,10 @@ import { useAuth } from "@/store/auth";
 import { useCanPost } from "./useCanPost";
 import { useProfile } from "./useProfile";
 
+// Nút chip nhỏ của demo; vùng bấm cao 44px (phần đệm), chữ nhỏ.
+const CHIP = "inline-flex min-h-[44px] cursor-pointer items-center rounded border border-line bg-bg3 px-2.5 text-[11px] text-fg2 hover:border-gold hover:text-goldtext";
+const CHIP_ON = "!border-gold !bg-[rgba(196,125,16,0.07)] !text-goldtext";
+
 /** Ô soạn bài: khách và tài khoản chưa có tên thấy lời nhắc thay cho ô nhập. Luật thật do server và database ép. */
 export function PostComposer({ films, defaultFilm }: { films: FilmOption[]; defaultFilm?: string }) {
   const user = useAuth((s) => s.user);
@@ -16,6 +20,7 @@ export function PostComposer({ films, defaultFilm }: { films: FilmOption[]; defa
   const canPost = useCanPost();
   const [state, action, pending] = useActionState(createPost, {});
   const [length, setLength] = useState(0);
+  const [showFilm, setShowFilm] = useState(Boolean(defaultFilm));
   const formRef = useRef<HTMLFormElement>(null);
 
   // Mỗi lần gửi trả về một đối tượng mới; chỉ xóa ô nhập khi đăng xong.
@@ -68,30 +73,42 @@ export function PostComposer({ films, defaultFilm }: { films: FilmOption[]; defa
         rows={3}
         placeholder="Chia sẻ cảm nhận... dùng #hashtag để gắn chủ đề nhé!"
         onChange={(e) => setLength(e.target.value.length)}
-        className="field mb-2 min-h-[84px] resize-y"
+        className="field mb-2 h-[70px] resize-none"
       />
-      <div className="flex flex-wrap items-center gap-2">
-        <label htmlFor="post-film" className="sr-only">
-          Gắn phim
-        </label>
-        <select id="post-film" name="film_id" defaultValue={defaultFilm ?? ""} className="field min-h-[44px] w-auto max-w-[14rem] text-xs">
-          <option value="">Không gắn phim</option>
-          {films.map((f) => (
-            <option key={f.id} value={f.id}>
-              {f.title}
-            </option>
-          ))}
-        </select>
-        <label className="flex min-h-[44px] cursor-pointer items-center gap-2 text-xs text-fg2">
-          <input type="checkbox" name="spoiler" className="h-4 w-4" /> Có tiết lộ nội dung
-        </label>
-        <span className="ml-auto text-xs text-fg3" aria-live="off">
-          {length}/{POST_MAX}
-        </span>
-        <button type="submit" className="btn-gold" disabled={pending}>
-          {pending ? "Đang đăng..." : "Đăng"}
-        </button>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <button type="button" aria-expanded={showFilm} onClick={() => setShowFilm((v) => !v)} className={`${CHIP} ${showFilm ? CHIP_ON : ""}`}>
+            <span aria-hidden>🎬 </span>Gắn phim
+          </button>
+          <label className={`${CHIP} has-[:checked]:border-gold has-[:checked]:bg-[rgba(196,125,16,0.07)] has-[:checked]:text-goldtext has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-blue`}>
+            <input type="checkbox" name="spoiler" className="sr-only" />
+            <span aria-hidden>🚨 </span>Spoiler
+          </label>
+        </div>
+        <div className="flex items-center gap-2">
+          <span className="text-xs text-fg3">
+            {length}/{POST_MAX}
+          </span>
+          <button type="submit" className="btn-gold !min-h-[44px] !px-4" disabled={pending}>
+            {pending ? "Đang đăng..." : "Đăng"}
+          </button>
+        </div>
       </div>
+      {showFilm && (
+        <div className="mt-2">
+          <label htmlFor="post-film" className="sr-only">
+            Gắn phim
+          </label>
+          <select id="post-film" name="film_id" defaultValue={defaultFilm ?? ""} className="field min-h-[44px] text-xs">
+            <option value="">Không gắn phim</option>
+            {films.map((f) => (
+              <option key={f.id} value={f.id}>
+                {f.title}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
       {state.error && (
         <p role="alert" className="mt-2 text-sm text-crimson">
           {state.error}

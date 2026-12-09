@@ -8,11 +8,11 @@ export const POSTS_PER_HOUR = 5;
 export const POST_OFF_MESSAGE = "Đăng bài và bấm thích đang tạm tắt.";
 
 export const COMMUNITY_MENU = [
-  { muc: "tat-ca", label: "Tất cả" },
-  { muc: "review", label: "Review" },
-  { muc: "trending", label: "Trending" },
-  { muc: "thao-luan", label: "Thảo luận" },
-  { muc: "spoiler", label: "Spoiler zone" },
+  { muc: "tat-ca", label: "Tất cả", icon: "🏠" },
+  { muc: "review", label: "Review", icon: "✍️" },
+  { muc: "trending", label: "Trending", icon: "🔥" },
+  { muc: "thao-luan", label: "Thảo luận", icon: "💬" },
+  { muc: "spoiler", label: "Spoiler zone", icon: "🚨" },
 ] as const;
 
 export type CommunityMuc = (typeof COMMUNITY_MENU)[number]["muc"];

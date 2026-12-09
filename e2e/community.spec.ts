@@ -20,7 +20,7 @@ test("khách: đọc được trang, thấy lời mời đăng nhập; bấm th�
   await expect(page.getByRole("link", { name: "Đăng nhập", exact: true }).first()).toBeVisible();
   await expect(composer(page)).toHaveCount(0);
   const menu = page.getByRole("navigation", { name: "Lọc bài" });
-  await expect(menu.getByRole("link")).toHaveText(["Tất cả", "Review", "Trending", "Thảo luận", "Spoiler zone"]);
+  await expect(menu.getByRole("link")).toHaveText([/Tất cả/, /Review/, /Trending/, /Thảo luận/, /Spoiler zone/]);
   await expect(menu.getByRole("link", { name: "Tất cả" })).toHaveAttribute("aria-current", "page");
   await expect(article(page, author.name)).toContainText(`#khach${runId}`);
   await article(page, author.name).getByRole("link", { name: /Thích/ }).click();
@@ -40,8 +40,10 @@ test("người đã có tên: đăng bài kèm phim, spoiler, hashtag; lọc the
   await expect(composer(page)).toBeVisible();
 
   await composer(page).getByLabel("Nội dung bài đăng").fill(`Bài thử rất hay #${tag} và #Phim_Thu`);
+  await composer(page).getByRole("button", { name: "Gắn phim" }).click();
   await composer(page).getByLabel("Gắn phim").selectOption({ label: `[E2E] Phim thử ${runId}` });
-  await composer(page).getByLabel("Có tiết lộ nội dung").check();
+  await composer(page).locator("label", { hasText: "Spoiler" }).click();
+  await expect(composer(page).getByLabel("Spoiler")).toBeChecked();
   await composer(page).getByRole("button", { name: "Đăng", exact: true }).click();
   // Đăng xong thì ô nhập trống và bài hiện ngay.
   await expect(composer(page).getByLabel("Nội dung bài đăng")).toHaveValue("");
@@ -66,12 +68,12 @@ test("người đã có tên: đăng bài kèm phim, spoiler, hashtag; lọc the
   // Thích rồi bỏ thích.
   await page.goto(`/cong-dong?tag=${tag}`);
   const like = mine.getByRole("button", { name: /Thích/ });
-  await expect(like).toHaveText("♡ 0 Thích");
+  await expect(like).toHaveText("🤍 0");
   await like.click();
-  await expect(like).toHaveText("♥ 1 Thích");
+  await expect(like).toHaveText("❤️ 1");
   expect(await rows<{ likes: number }>(`posts?select=likes&author_id=eq.${user.id}`)).toEqual([{ likes: 1 }]);
   await like.click();
-  await expect(like).toHaveText("♡ 0 Thích");
+  await expect(like).toHaveText("🤍 0");
 
   // Xóa bài của mình.
   page.once("dialog", (d) => d.accept());

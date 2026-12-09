@@ -16,8 +16,11 @@ export function CommunityMenu({ active }: { active: CommunityMuc }) {
           href={communityHref({ muc: m.muc })}
           aria-current={active === m.muc ? "page" : undefined}
           prefetch={false}
-          className="chip shrink-0 aria-[current=page]:!border-goldtext aria-[current=page]:!bg-goldtext aria-[current=page]:!text-white lg:flex lg:min-h-[44px] lg:items-center lg:rounded-none lg:border-0 lg:border-l-2 lg:border-transparent lg:bg-transparent lg:px-3 lg:text-[12.5px] lg:aria-[current=page]:!border-goldtext lg:aria-[current=page]:!bg-[rgba(196,125,16,0.05)] lg:aria-[current=page]:!text-goldtext"
+          className="chip shrink-0 aria-[current=page]:!border-goldtext aria-[current=page]:!bg-goldtext aria-[current=page]:!text-white lg:flex lg:min-h-[44px] lg:items-center lg:rounded-none lg:border-0 lg:border-l-2 lg:border-transparent lg:bg-transparent lg:px-3 lg:text-[12.5px] lg:font-medium lg:text-fg2 lg:hover:bg-bg3 lg:aria-[current=page]:!border-goldtext lg:aria-[current=page]:!bg-[rgba(196,125,16,0.05)] lg:aria-[current=page]:!text-goldtext"
         >
+          <span aria-hidden className="mr-1.5">
+            {m.icon}
+          </span>
           {m.label}
         </Link>
       ))}
@@ -47,12 +50,14 @@ export function TrendingBox({ tags }: { tags: TagCount[] }) {
   if (!tags.length) return null;
   return (
     <section aria-label="Trending bây giờ" className={BOX}>
-      <h2 className={TITLE}>Trending bây giờ</h2>
+      <h2 className={TITLE}>
+        <span aria-hidden>🔥 </span>Trending bây giờ
+      </h2>
       <ol>
         {tags.map((t, i) => (
           <li key={t.tag}>
             <Link href={communityHref({ tag: t.tag })} prefetch={false} className="flex min-h-[40px] items-center gap-2 border-b border-line last:border-b-0 hover:text-goldtext">
-              <span className="w-4 font-display text-[13px] font-extrabold text-fg3">{i + 1}</span>
+              <span className="w-4 font-display text-[13px] font-extrabold text-[#c4bdb0]">{i + 1}</span>
               <span className="min-w-0 flex-1 truncate text-[12.5px] font-medium">#{t.tag}</span>
               <span className="text-[10px] text-fg3">{t.posts} bài</span>
             </Link>
@@ -68,7 +73,9 @@ export function TopReviewersBox({ reviewers }: { reviewers: TopReviewer[] }) {
   if (!reviewers.length) return null;
   return (
     <section aria-label="Top Reviewer tuần" className={BOX}>
-      <h2 className={TITLE}>Top Reviewer tuần</h2>
+      <h2 className={TITLE}>
+        <span aria-hidden>👤 </span>Top Reviewer tuần
+      </h2>
       <ol>
         {reviewers.map((r) => (
           <li key={r.display_name} className="flex min-h-[40px] items-center gap-2 border-b border-line last:border-b-0">

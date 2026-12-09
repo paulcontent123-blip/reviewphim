@@ -42,8 +42,8 @@ export default async function CommunityPage({ searchParams }: { searchParams: Pr
 
   return (
     <div className="wrap">
-      <h1 className="sec-title mb-4">Cộng đồng</h1>
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[200px_minmax(0,1fr)_240px]">
+      <h1 className="sr-only">Cộng đồng</h1>
+      <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 lg:grid-cols-[200px_minmax(0,1fr)_240px]">
         <div className="order-1 min-w-0 lg:order-none">
           <CommunityMenu active={muc} />
           <div className="hidden lg:block">

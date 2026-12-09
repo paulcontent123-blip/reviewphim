@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useHydrated } from "@/lib/use-hydrated";
 
 /** Sao chép địa chỉ trang; trên điện thoại có hỗ trợ thì mở hộp chia sẻ. Chưa có JavaScript thì ẩn. */
-export function ShareButton({ title, path, className = "btn border border-white/40 text-white", statusClass = "text-white/80" }: { title: string; path?: string; className?: string; statusClass?: string }) {
+export function ShareButton({ title, path, className = "btn border border-white/40 text-white", statusClass = "text-white/80", label = "Chia sẻ" }: { title: string; path?: string; className?: string; statusClass?: string; label?: string }) {
   const hydrated = useHydrated();
   const [note, setNote] = useState("");
 
@@ -26,7 +26,7 @@ export function ShareButton({ title, path, className = "btn border border-white/
   return (
     <>
       <button type="button" onClick={share} hidden={!hydrated} className={className}>
-        Chia sẻ
+        {label}
       </button>
       <span role="status" className={`self-center text-xs ${statusClass}`}>
         {note}
