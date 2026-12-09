@@ -45,6 +45,8 @@ test("quản trị tin tức: mục Tin tức ở thanh quản trị và nút nh
 });
 
 test("soạn bài: vòng đời nháp, đăng, sửa kèm lịch sử, hẹn giờ, thùng rác, khôi phục, xóa vĩnh viễn", async ({ page, request }) => {
+  // Một bài đi hết vòng đời với nhiều lần tải trang: máy CI cần hơn 30 giây (gấp ba thời gian mặc định).
+  test.slow();
   const { runId } = testData();
   const slug = `e2e-${runId}-vong-doi`;
   const title = `Bài vòng đời ${runId}`;
