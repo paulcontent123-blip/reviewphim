@@ -5,6 +5,7 @@ import { siteUrl } from "@/lib/env";
 import { GENRES } from "@/lib/genres";
 import { legalSitemapPaths } from "@/lib/legal";
 import { LIST_PAGES } from "@/lib/list-pages";
+import { partnerEmail } from "@/lib/partner";
 
 export const revalidate = 3600;
 
@@ -22,6 +23,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     ...GENRES.map((g) => ({ url: `${siteUrl}/the-loai/${g.slug}`, priority: 0.5 })),
     ...years.map((y) => ({ url: `${siteUrl}/nam/${y}`, priority: 0.5 })),
     ...Object.values(LIST_PAGES).map((p) => ({ url: `${siteUrl}${p.path}`, priority: 0.5 })),
+    ...(partnerEmail() ? [{ url: `${siteUrl}/hop-tac`, priority: 0.3 }] : []),
     // Chỉ khi văn bản pháp lý đã được duyệt (LEGAL_APPROVED).
     ...legalSitemapPaths().map((path) => ({ url: `${siteUrl}${path}`, priority: 0.3 })),
   ];

@@ -6,6 +6,7 @@ import { FilmRow } from "@/components/FilmRow";
 import { HeroBanner } from "@/components/HeroBanner";
 import { HomeNews } from "@/components/HomeNews";
 import { NewsSidebar } from "@/components/NewsSidebar";
+import { PartnerSnippet } from "@/components/PartnerSnippet";
 import { RankingSidebar } from "@/components/RankingSidebar";
 import { SectionHeading } from "@/components/SectionHeading";
 import { WatchPlatforms } from "@/components/WatchPlatforms";
@@ -15,6 +16,7 @@ import { showDemoSections } from "@/lib/demo-sections";
 import { GENRES } from "@/lib/genres";
 import { heroThumbs, pickHero } from "@/lib/home";
 import { LIST_PAGES } from "@/lib/list-pages";
+import { partnerEmail, showPartner } from "@/lib/partner";
 import { sidebarNews } from "@/lib/news";
 
 export const revalidate = 300;
@@ -59,6 +61,8 @@ export default async function HomePage() {
             </section>
           )}
           <WatchPlatforms />
+          {/* Khối hợp tác chỉ hiện ở bản thật khi đã có email liên hệ (T53). */}
+          {showPartner(partnerEmail(), demo) && <PartnerSnippet />}
           <section>
             <h2 className="sec-title mb-3">Thể loại</h2>
             <div className="flex flex-wrap gap-2">

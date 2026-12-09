@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { PARTNER_FORMS, PARTNER_TYPES, partnerEmail, partnerMailto, showPartner } from "@/lib/partner";
 import * as community from "@/lib/community";
 const { communityHref, COMMUNITY_MENU, parseBefore, postErrorMessage, POST_OFF_MESSAGE, splitHashtags } = community;
 const parseCommunityMuc = community.parseMuc;
@@ -1077,5 +1078,32 @@ describe("trang cá nhân có thanh riêng (T52)", () => {
     expect(hidesSiteChrome("/dang-nhap")).toBe(true);
     expect(hidesSiteChrome("/cong-dong")).toBe(false);
     expect(hidesSiteChrome("/")).toBe(false);
+  });
+});
+
+describe("khối Đối tác & Hợp tác (T53)", () => {
+  it("email liên hệ: chỉ nhận địa chỉ hợp lệ, bỏ khoảng trắng; thiếu hoặc sai thì null", () => {
+    expect(partnerEmail("hop-tac@reviewphim.vn")).toBe("hop-tac@reviewphim.vn");
+    expect(partnerEmail("  a@b.co  ")).toBe("a@b.co");
+    for (const bad of [undefined, "", "   ", "khong-co-a-cong", "a@b", "a b@c.vn", "<x@y.vn>", `${"a".repeat(250)}@b.vn`]) expect(partnerEmail(bad)).toBeNull();
+  });
+
+  it("liên kết mailto mã hóa tiêu đề", () => {
+    expect(partnerMailto("a@b.co")).toBe("mailto:a@b.co?subject=%C4%90%E1%BB%81%20xu%E1%BA%A5t%20h%E1%BB%A3p%20t%C3%A1c%20ReviewPhim.vn");
+    expect(partnerMailto("a@b.co", "x y&z")).toBe("mailto:a@b.co?subject=x%20y%26z");
+  });
+
+  it("bản thật chỉ hiện khối khi có email; bản local và xem trước luôn hiện", () => {
+    expect(showPartner("a@b.co", false)).toBe(true);
+    expect(showPartner(null, false)).toBe(false);
+    expect(showPartner(null, true)).toBe(true);
+  });
+
+  it("nội dung không có số liệu, giá tiền hay tên thương hiệu bên thứ ba", () => {
+    const text = [...PARTNER_TYPES, ...PARTNER_FORMS.flatMap((f) => [f.title, f.text])].join(" ");
+    expect(PARTNER_TYPES).toHaveLength(6);
+    expect(PARTNER_FORMS).toHaveLength(6);
+    expect(text).not.toMatch(/\d/);
+    expect(text).not.toMatch(/CGV|Lotte|VieON|Netflix|FPT|Toho|Warner|Disney|Galaxy/i);
   });
 });

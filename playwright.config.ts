@@ -8,6 +8,8 @@ if (existsSync(".env.local")) process.loadEnvFile(".env.local");
 assertAllowedProject();
 
 const PORT = 3200;
+// Khối "Đối tác & Hợp tác" cần email liên hệ (T53); đặt giá trị thử cho bản build của E2E (lấy lúc build).
+process.env.NEXT_PUBLIC_PARTNER_EMAIL ??= "hop-tac@example.com";
 
 export default defineConfig({
   testDir: "e2e",
