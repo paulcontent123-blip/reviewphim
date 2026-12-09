@@ -7,10 +7,12 @@ interface Props {
   role: string | null;
   reviews: number;
   watchlist: number;
+  /** Số bài Cộng đồng (demo có số Follow, dự án chưa có theo dõi nên dùng số bài đăng). */
+  posts: number;
 }
 
-/** Thẻ hồ sơ (ud-profile-card của demo): ảnh tròn chữ cái, tên, email, vai trò, hai số. */
-export function ProfileCard({ name, email, role, reviews, watchlist }: Props) {
+/** Thẻ hồ sơ (ud-profile-card của demo): ảnh tròn chữ cái, tên, email, vai trò, ba số (Reviews, Watchlist, Bài đăng). */
+export function ProfileCard({ name, email, role, reviews, watchlist, posts }: Props) {
   const badge = roleBadge(role);
   return (
     <section aria-label="Hồ sơ" className="card p-5 text-center">
@@ -33,6 +35,10 @@ export function ProfileCard({ name, email, role, reviews, watchlist }: Props) {
         <div>
           <dd className="text-lg font-extrabold text-goldtext">{watchlist}</dd>
           <dt className="text-[10px] uppercase tracking-wide text-fg3">Watchlist</dt>
+        </div>
+        <div>
+          <dd className="text-lg font-extrabold text-goldtext">{posts}</dd>
+          <dt className="text-[10px] uppercase tracking-wide text-fg3">Bài đăng</dt>
         </div>
       </dl>
     </section>

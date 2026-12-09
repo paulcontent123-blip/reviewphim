@@ -14,7 +14,7 @@ import { LEGAL_PAGES, legalRobots, legalSitemapPaths } from "@/lib/legal";
 import { FILMS, REVIEWS } from "@/lib/data/sample";
 import { fullReview } from "@/lib/premium";
 import { callbackDestination, CONFIRM_FAILED_MESSAGE, CONFIRMED_MESSAGE } from "@/lib/auth-callback";
-import { isAuthPath } from "@/lib/auth-pages";
+import { hidesSiteChrome, isAuthPath, isProfilePath } from "@/lib/auth-pages";
 import { showDemoSections } from "@/lib/demo-sections";
 import { filmFacts, filmTags, heroTags, originalLine } from "@/lib/film-detail";
 import { heroThumbs, pickHero, platformTag, thumbInfo } from "@/lib/home";
@@ -1064,5 +1064,18 @@ describe("báo cáo bài vi phạm (T51)", () => {
     expect(reportErrorMessage({ message: "report_post_unavailable" })).toContain("không còn hiển thị");
     expect(reportErrorMessage({ message: "report_rate_limit" })).toContain("10 bài");
     expect(reportErrorMessage({ message: "lỗi khác" })).toBe("Không gửi được báo cáo, vui lòng thử lại.");
+  });
+});
+
+describe("trang cá nhân có thanh riêng (T52)", () => {
+  it("/ca-nhan ẩn thanh đầu và chân trang của site, các trang khác thì không", () => {
+    expect(isProfilePath("/ca-nhan")).toBe(true);
+    expect(isProfilePath("/ca-nhan/cai-dat")).toBe(true);
+    for (const p of ["/", "/ca-nhan-khac", "/cong-dong", "/watchlist", null]) expect(isProfilePath(p)).toBe(false);
+    expect(hidesSiteChrome("/ca-nhan")).toBe(true);
+    expect(hidesSiteChrome("/admin")).toBe(true);
+    expect(hidesSiteChrome("/dang-nhap")).toBe(true);
+    expect(hidesSiteChrome("/cong-dong")).toBe(false);
+    expect(hidesSiteChrome("/")).toBe(false);
   });
 });

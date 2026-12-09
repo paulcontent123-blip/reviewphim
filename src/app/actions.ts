@@ -257,6 +257,7 @@ export async function createPost(_prev: ActionState, form: FormData): Promise<Ac
     return { error: postErrorMessage(error.message) };
   }
   revalidatePath("/cong-dong");
+  revalidatePath("/ca-nhan");
   return { ok: true };
 }
 
@@ -278,6 +279,7 @@ export async function updateMyPost(postId: string, body: string, spoiler: boolea
   // 0 dòng: bài đang bị ẩn hoặc không còn.
   if (!data?.length) return POST_NOT_SAVED;
   revalidatePath("/cong-dong");
+  revalidatePath("/ca-nhan");
   return { ok: true };
 }
 
@@ -315,6 +317,7 @@ export async function deleteMyPost(postId: string): Promise<ActionState> {
   }
   if (!data?.length) return POST_NOT_DELETED;
   revalidatePath("/cong-dong");
+  revalidatePath("/ca-nhan");
   return { ok: true };
 }
 
@@ -333,5 +336,6 @@ export async function togglePostLike(postId: string, like: boolean): Promise<Act
     return FAILED;
   }
   revalidatePath("/cong-dong");
+  revalidatePath("/ca-nhan");
   return { ok: true };
 }
