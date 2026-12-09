@@ -90,7 +90,7 @@ export function sampleFilms(q: FilmQuery): Film[] {
       (!q.genre || f.genres?.includes(q.genre)) &&
       (!q.country || f.country === q.country) &&
       (!q.year || f.year === q.year) &&
-      (!term || unaccent(`${f.title} ${f.original_title}`).includes(term)),
+      (!term || unaccent(`${f.title} ${f.original_title}`).includes(term) || f.cast.some((a) => unaccent(a.name).includes(term))),
   );
   if (q.sort === "score") list.sort((a, b) => (b.site_score ?? 0) - (a.site_score ?? 0));
   if (q.sort === "votes" || q.sort === "most") list.sort((a, b) => b.vote_count - a.vote_count);

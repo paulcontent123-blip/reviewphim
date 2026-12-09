@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { testEpisodes } from "@/lib/video-test";
+import { castTerms, mergeFilms } from "@/lib/film-search";
+import { sidebarNews } from "@/lib/news";
 import { parseDays, parseSettings, parseTmdbRef, reportCsv, toCsv } from "@/lib/admin-report";
 import { canPostContent, CONTENT_OFF_MESSAGE, isPostingOff } from "@/lib/content";
 import { nameFormatError, nameSaveError, normalizeName } from "@/lib/display-name";
@@ -946,5 +948,27 @@ describe("cài đặt, báo cáo, thêm phim (T45)", () => {
     };
     expect(parseSettings(form({ ugc: "on", guest: "2", member: "0" }))).toEqual({ ugc: true, premium: false, guest: 2, member: 0 });
     for (const bad of ["", "-1", "1.5", "1001", "x"]) expect(parseSettings(form({ guest: bad, member: "1" }))).toBeNull();
+  });
+});
+
+describe("tìm theo diễn viên, tin ở cột phụ (T47)", () => {
+  const film = (id: string) => ({ id });
+  it("từ khóa: bỏ ký tự đặc biệt của LIKE, thêm bản không dấu, bỏ trùng", () => {
+    expect(castTerms("  Trấn Thành ")).toEqual(["Trấn Thành", "Tran Thanh"]);
+    expect(castTerms("tom hanks")).toEqual(["tom hanks"]);
+    expect(castTerms("50%_a*\\b")).toEqual(["50 a b"]);
+    expect(castTerms("   ")).toEqual([]);
+  });
+  it("gộp kết quả: tên phim trước, diễn viên sau, không trùng, cắt theo giới hạn", () => {
+    const merged = mergeFilms([film("a"), film("b")], [film("b"), film("c"), film("d")], 3);
+    expect(merged.map((f) => f.id)).toEqual(["a", "b", "c"]);
+    expect(mergeFilms([], [film("x")], 5).map((f) => f.id)).toEqual(["x"]);
+  });
+  const n = (id: string, featured: boolean) => ({ id, featured });
+  it("tin ở cột phụ: ưu tiên bài ghim, thiếu thì lấy bài mới nhất, tối đa 3, không trùng", () => {
+    const list = [n("5", false), n("4", true), n("3", false), n("2", true), n("1", false)];
+    expect(sidebarNews(list).map((i) => i.id)).toEqual(["4", "2", "5"]);
+    expect(sidebarNews([n("1", false)]).map((i) => i.id)).toEqual(["1"]);
+    expect(sidebarNews([])).toEqual([]);
   });
 });

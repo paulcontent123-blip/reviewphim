@@ -1,6 +1,7 @@
 import "server-only";
 import { cache } from "react";
 import { hasSupabase } from "@/lib/env";
+import { castTerms, mergeFilms } from "@/lib/film-search";
 import { TOP_MIN_VOTES } from "@/lib/ranking";
 import { publicClient } from "@/lib/supabase/public";
 import { unaccent } from "@/lib/text";
@@ -26,13 +27,18 @@ function unwrap<T>(res: { data: T | null; error: { message: string } | null }): 
 
 export async function listFilms(q: FilmQuery = {}): Promise<Film[]> {
   if (usingSample()) return sampleFilms(q);
-  let query = publicClient().from("films").select(FILM_COLUMNS);
-  if (q.status) query = query.eq("status", q.status);
-  if (q.genre) query = query.contains("genres", [q.genre]);
-  if (q.country) query = query.eq("country", q.country);
-  if (q.year) query = query.eq("year", q.year);
-  if (q.q) query = query.ilike("search_text", `%${unaccent(q.q).replace(/[\\%_*]/g, " ").trim()}%`);
-  query =
+  const db = publicClient();
+  const limit = q.limit ?? 24;
+  // Bộ lọc và thứ tự dùng chung cho lượt tìm theo tên phim và lượt tìm theo diễn viên.
+  const build = () => {
+    let query = db.from("films").select(FILM_COLUMNS);
+    if (q.status) query = query.eq("status", q.status);
+    if (q.genre) query = query.contains("genres", [q.genre]);
+    if (q.country) query = query.eq("country", q.country);
+    if (q.year) query = query.eq("year", q.year);
+    return query;
+  };
+  const order = (query: ReturnType<typeof build>) =>
     q.sort === "score"
       ? query.gte("vote_count", TOP_MIN_VOTES).order("site_score", { ascending: false }).order("vote_count", { ascending: false })
       : q.sort === "votes"
@@ -42,7 +48,18 @@ export async function listFilms(q: FilmQuery = {}): Promise<Film[]> {
           : q.sort === "most"
             ? query.order("vote_count", { ascending: false }).order("site_score", { ascending: false, nullsFirst: false })
             : query.order("year", { ascending: false, nullsFirst: false }).order("created_at", { ascending: false });
-  return unwrap<Film[]>(await query.limit(q.limit ?? 24));
+
+  let byTitle = build();
+  if (q.q) byTitle = byTitle.ilike("search_text", `%${unaccent(q.q).replace(/[\\%_*]/g, " ").trim()}%`);
+  const titleFilms = unwrap<Film[]>(await order(byTitle).limit(limit));
+  if (!q.q) return titleFilms;
+
+  // Tìm thêm theo tên diễn viên (T47); mỗi từ khóa một lượt dò, rồi lấy các phim có diễn viên đó.
+  const found = await Promise.all(castTerms(q.q).map((t) => db.from("film_cast").select("film_id").ilike("name", `%${t}%`).limit(200)));
+  const ids = [...new Set(found.flatMap((r) => unwrap<{ film_id: string }[]>(r).map((c) => c.film_id)))];
+  if (!ids.length) return titleFilms;
+  const castFilms = unwrap<Film[]>(await order(build().in("id", ids)).limit(limit));
+  return mergeFilms(titleFilms, castFilms, limit);
 }
 
 export const getFilm = cache(async (slug: string): Promise<FilmDetail | null> => {

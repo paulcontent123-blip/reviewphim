@@ -6,6 +6,8 @@ import { NewsAdminButton } from "@/components/NewsAdminButton";
 import { NewsCard } from "@/components/NewsCard";
 import { NewsFeatured } from "@/components/NewsFeatured";
 import { NewsTabs } from "@/components/NewsTabs";
+import { UpcomingFilms } from "@/components/UpcomingFilms";
+import { listFilms } from "@/lib/data";
 import { countNews, hasNews, listNews, pinnedNews } from "@/lib/data/news";
 import { showDemoSections } from "@/lib/demo-sections";
 import { categoryByKey, featuredSplit, type NewsItem, NEWS_PAGE_SIZE, parseMuc, parseTag } from "@/lib/news";
@@ -40,10 +42,12 @@ export default async function NewsPage({ searchParams }: Props) {
   const showBlock = !the;
   const BLOCK = 4;
 
-  const [list, pinned, total] = await Promise.all([
+  const [list, pinned, total, upcoming] = await Promise.all([
     listNews({ muc, the, limit: page * NEWS_PAGE_SIZE + (showBlock ? BLOCK : 0) }),
     showBlock ? pinnedNews(muc, BLOCK) : Promise.resolve([] as NewsItem[]),
     countNews(),
+    // Khối phim sắp ra mắt chỉ ở trang đầu, không lọc.
+    !the && !muc && page === 1 ? listFilms({ status: "coming_soon", limit: 6 }) : Promise.resolve([]),
   ]);
   const union = [...pinned, ...list.items.filter((i) => !pinned.some((p) => p.id === i.id))];
   const { main, side, rest } = showBlock ? featuredSplit(union) : { main: null, side: [] as NewsItem[], rest: list.items };
@@ -75,6 +79,7 @@ export default async function NewsPage({ searchParams }: Props) {
         </p>
       )}
       {main && <NewsFeatured main={main} side={side} />}
+      <UpcomingFilms films={upcoming} />
       {grid.length > 0 ? (
         <section aria-label="Tin tức mới nhất">
           <h2 className="sec-title mb-3">🌟 Tin tức mới nhất</h2>

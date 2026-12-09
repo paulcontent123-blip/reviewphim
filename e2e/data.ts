@@ -173,4 +173,8 @@ export async function seedNews(runId: string, key: string, over: Record<string, 
 }
 
 /** Dữ liệu do global-setup tạo, truyền sang tiến trình chạy test qua biến môi trường. */
+/** Thêm một diễn viên cho phim thử trong lúc một test chạy; gọi removeCast ngay sau đó để các test khác thấy phim không có diễn viên. */
+export const addCast = (filmId: string, name: string) => call("POST", "/rest/v1/film_cast", { film_id: filmId, position: 0, name, role: "Vai thử" });
+export const removeCast = (filmId: string) => drop(`film_cast?film_id=eq.${filmId}`);
+
 export const testData = () => JSON.parse(env("E2E_DATA")) as TestData;

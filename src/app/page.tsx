@@ -5,6 +5,7 @@ import { FeaturedReviewCard } from "@/components/FeaturedReviewCard";
 import { FilmRow } from "@/components/FilmRow";
 import { HeroBanner } from "@/components/HeroBanner";
 import { HomeNews } from "@/components/HomeNews";
+import { NewsSidebar } from "@/components/NewsSidebar";
 import { RankingSidebar } from "@/components/RankingSidebar";
 import { SectionHeading } from "@/components/SectionHeading";
 import { WatchPlatforms } from "@/components/WatchPlatforms";
@@ -14,6 +15,7 @@ import { showDemoSections } from "@/lib/demo-sections";
 import { GENRES } from "@/lib/genres";
 import { heroThumbs, pickHero } from "@/lib/home";
 import { LIST_PAGES } from "@/lib/list-pages";
+import { sidebarNews } from "@/lib/news";
 
 export const revalidate = 300;
 
@@ -25,14 +27,15 @@ export default async function HomePage() {
     listFilms({ sort: "score", limit: 10 }),
     listFilms({ sort: "votes", limit: 12 }),
     listReviews({ sort: "likes", limit: 2 }),
-    listNews({ limit: 2 }),
+    listNews({ limit: 8 }),
   ]);
   const hero = pickHero(showing, streaming, soon);
   const thumbs = heroThumbs(hero, showing, streaming, soon);
   const heroPlatforms = hero ? await listWatchPlatforms(hero.id) : [];
   // Khối mẫu (Tin tức, Tải app) chỉ ở máy local và bản xem trước, không lên bản chạy thật (T27).
   const demo = showDemoSections();
-  const hasSidebar = top.length > 0 || demo;
+  const sideNews = sidebarNews(news.items);
+  const hasSidebar = top.length > 0 || demo || sideNews.length > 0;
 
   return (
     <div className="wrap">
@@ -40,7 +43,7 @@ export default async function HomePage() {
       {/* Không có gì cho cột phụ thì không chừa cột trống. */}
       <div className={`grid gap-8 ${hasSidebar ? "lg:grid-cols-[minmax(0,1fr)_284px]" : ""}`}>
         <div className="min-w-0">
-          <HomeNews items={news.items} demo={demo} />
+          <HomeNews items={news.items.slice(0, 2)} demo={demo} />
           <FilmRow title="Đang hot" label="Nhiều đánh giá" films={hot} ranked href={LIST_PAGES["dang-hot"].path} />
           <FilmRow title="Đang chiếu rạp" films={showing} href={LIST_PAGES["dang-chieu"].path} />
           <FilmRow title="Sắp chiếu" films={soon} href={LIST_PAGES["sap-chieu"].path} />
@@ -70,6 +73,7 @@ export default async function HomePage() {
         {hasSidebar && (
           <div className="min-w-0 space-y-4">
             <RankingSidebar films={top} />
+            <NewsSidebar items={sideNews} />
             {demo && (
               <>
                 {news.items.length === 0 && <NewsList />}

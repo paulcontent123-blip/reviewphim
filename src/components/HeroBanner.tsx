@@ -4,6 +4,7 @@ import { genreByName } from "@/lib/genres";
 import { platformTag, thumbInfo } from "@/lib/home";
 import { otherTitle, smallBackdrop, youtubeId } from "@/lib/text";
 import type { Film, Platform } from "@/lib/types";
+import { WatchlistButton } from "./WatchlistButton";
 
 const CHIP = "relative rounded bg-white/10 px-[9px] py-0.5 text-[10.5px] text-[#F5F0E8]/75 border border-white/10";
 const BUTTON = "inline-flex min-h-[44px] items-center gap-2 rounded-[9px] px-[22px] text-[13px] font-bold";
@@ -99,6 +100,7 @@ export function HeroBanner({ film, platforms, thumbs = [] }: { film: Film; platf
               <span aria-hidden>▷</span> Trailer
             </Link>
           )}
+          <WatchlistButton filmId={film.id} />
         </div>
       </div>
     </section>

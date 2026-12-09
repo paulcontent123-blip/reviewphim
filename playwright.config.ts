@@ -15,9 +15,9 @@ export default defineConfig({
   workers: 1,
   forbidOnly: Boolean(process.env.CI),
   reporter: "list",
-  // Máy CI ở xa database: đăng nhập và server action có lúc quá 5 giây mặc định, làm test đỏ ngẫu nhiên.
+  // Đăng nhập và server action nói chuyện với Supabase ở xa, có lúc quá 5 giây mặc định làm test đỏ ngẫu nhiên (cả trên máy lẫn CI).
   timeout: process.env.CI ? 60_000 : 30_000,
-  expect: { timeout: process.env.CI ? 15_000 : 5_000 },
+  expect: { timeout: 15_000 },
   // Không ghi trace: trace chứa phiên đăng nhập của tài khoản thử.
   use: { baseURL: `http://127.0.0.1:${PORT}`, trace: "off" },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],

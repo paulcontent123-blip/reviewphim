@@ -266,6 +266,11 @@ export interface NewsRevision {
   title: string;
 }
 
+/** Bài cho khối "Tin tức nổi bật" ở cột phụ: bài ghim trước, thiếu thì lấy bài mới nhất; tối đa 3, không trùng. Danh sách vào là mới nhất trước. */
+export function sidebarNews<T extends Pick<NewsItem, "id" | "featured">>(latest: T[], limit = 3): T[] {
+  return [...latest.filter((i) => i.featured), ...latest.filter((i) => !i.featured)].slice(0, limit);
+}
+
 export const itemExcerpt = (item: Pick<NewsItem, "excerpt" | "lead">) => newsExcerpt({ excerpt: item.excerpt, body: item.lead });
 
 export interface QuickEditValues {
