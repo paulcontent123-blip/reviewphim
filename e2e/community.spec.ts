@@ -19,6 +19,8 @@ test("khách: đọc được trang, thấy lời mời đăng nhập; bấm th�
   await expect(page.getByRole("heading", { level: 1, name: "Cộng đồng" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Đăng nhập", exact: true }).first()).toBeVisible();
   await expect(composer(page)).toHaveCount(0);
+  // Ba khối bên luôn hiện, chưa có dữ liệu thì ghi dòng gợi ý.
+  for (const name of ["Trending bây giờ", "Top Reviewer tuần", "Hashtag nổi bật"]) await expect(page.getByRole("region", { name })).toBeVisible();
   const menu = page.getByRole("navigation", { name: "Lọc bài" });
   await expect(menu.getByRole("link")).toHaveText([/Tất cả/, /Review/, /Trending/, /Thảo luận/, /Spoiler zone/]);
   await expect(menu.getByRole("link", { name: "Tất cả" })).toHaveAttribute("aria-current", "page");

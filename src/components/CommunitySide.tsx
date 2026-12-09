@@ -28,12 +28,14 @@ export function CommunityMenu({ active }: { active: CommunityMuc }) {
   );
 }
 
-/** "Hashtag nổi bật" (cột trái). Trống thì ẩn. */
+const EMPTY = "py-1 text-xs text-fg3";
+
+/** "Hashtag nổi bật" (cột trái). Chưa có dữ liệu thì hiện khung trống như demo. */
 export function TagCloud({ tags }: { tags: TagCount[] }) {
-  if (!tags.length) return null;
   return (
     <section aria-label="Hashtag nổi bật" className={BOX}>
       <h2 className={TITLE}>Hashtag nổi bật</h2>
+      {!tags.length && <p className={EMPTY}>Chưa có hashtag nào.</p>}
       <div className="flex flex-wrap gap-1.5">
         {tags.map((t) => (
           <Link key={t.tag} href={communityHref({ tag: t.tag })} prefetch={false} className="inline-flex min-h-[32px] items-center rounded-full border border-[rgba(21,101,192,0.13)] bg-[rgba(21,101,192,0.07)] px-2.5 text-[11px] text-blue hover:bg-blue hover:text-white">
@@ -45,14 +47,14 @@ export function TagCloud({ tags }: { tags: TagCount[] }) {
   );
 }
 
-/** "Trending bây giờ" (cột phải): hashtag kèm số bài. Trống thì ẩn. */
+/** "Trending bây giờ" (cột phải): hashtag kèm số bài. Chưa có dữ liệu thì hiện khung trống. */
 export function TrendingBox({ tags }: { tags: TagCount[] }) {
-  if (!tags.length) return null;
   return (
     <section aria-label="Trending bây giờ" className={BOX}>
       <h2 className={TITLE}>
         <span aria-hidden>🔥 </span>Trending bây giờ
       </h2>
+      {!tags.length && <p className={EMPTY}>Chưa có hashtag nào. Hãy đăng bài kèm #hashtag.</p>}
       <ol>
         {tags.map((t, i) => (
           <li key={t.tag}>
@@ -68,14 +70,14 @@ export function TrendingBox({ tags }: { tags: TagCount[] }) {
   );
 }
 
-/** "Top Reviewer tuần" (cột phải). Trống thì ẩn. */
+/** "Top Reviewer tuần" (cột phải). Chưa có dữ liệu thì hiện khung trống. */
 export function TopReviewersBox({ reviewers }: { reviewers: TopReviewer[] }) {
-  if (!reviewers.length) return null;
   return (
     <section aria-label="Top Reviewer tuần" className={BOX}>
       <h2 className={TITLE}>
         <span aria-hidden>👤 </span>Top Reviewer tuần
       </h2>
+      {!reviewers.length && <p className={EMPTY}>Chưa có review nào trong tuần.</p>}
       <ol>
         {reviewers.map((r) => (
           <li key={r.display_name} className="flex min-h-[40px] items-center gap-2 border-b border-line last:border-b-0">
