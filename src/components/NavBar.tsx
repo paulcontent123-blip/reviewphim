@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { showDemoSections } from "@/lib/demo-sections";
+import { hasPosts } from "@/lib/data/community";
 import { hasNews } from "@/lib/data/news";
 import { navItems } from "@/lib/nav";
 import { AccountButton } from "./AccountButton";
@@ -7,7 +8,8 @@ import { NavLink } from "./NavLink";
 
 export async function NavBar() {
   // Mục Tin tức ở bản thật chỉ hiện khi đã có bài đang công khai (T42).
-  const news = await hasNews();
+  // Mục Cộng đồng ở bản thật chỉ hiện khi đã có bài đăng (T40).
+  const [news, community] = await Promise.all([hasNews(), hasPosts()]);
   return (
     <header className="sticky top-0 z-50 border-b border-line bg-bg/95 backdrop-blur">
       <nav aria-label="Chính" className="mx-auto flex max-w-page flex-wrap items-center gap-x-3 px-4 py-1.5 sm:px-5 lg:flex-nowrap">
@@ -17,7 +19,7 @@ export async function NavBar() {
         </Link>
         {/* Điện thoại: hàng thứ hai dưới logo và nút tài khoản, để nút không bị đẩy xuống một hàng riêng. */}
         <div className="order-1 flex w-full gap-1 overflow-x-auto [scrollbar-width:none] lg:order-none lg:w-auto lg:min-w-0 [&::-webkit-scrollbar]:hidden">
-          {navItems(showDemoSections(), news).map((item) => (
+          {navItems(showDemoSections(), news, community).map((item) => (
             <NavLink key={item.href} href={item.href} exact={item.exact}>
               {item.label}
             </NavLink>

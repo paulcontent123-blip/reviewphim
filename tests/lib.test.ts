@@ -1,4 +1,8 @@
 import { describe, expect, it } from "vitest";
+import * as community from "@/lib/community";
+const { communityHref, COMMUNITY_MENU, parseBefore, postErrorMessage, POST_OFF_MESSAGE, splitHashtags } = community;
+const parseCommunityMuc = community.parseMuc;
+const parseCommunityTag = community.parseTag;
 import { testEpisodes } from "@/lib/video-test";
 import { castTerms, mergeFilms } from "@/lib/film-search";
 import { sidebarNews } from "@/lib/news";
@@ -543,7 +547,7 @@ describe("thanh menu theo demo (T35)", () => {
     expect(navItems(false).map((i) => i.href)).toEqual(["/", "/review", "/watchlist"]);
   });
   it("mục Tin tức chỉ hiện ở bản xem trước, nằm sau Trang chủ", () => {
-    expect(navItems(true).map((i) => i.href)).toEqual(["/", "/tin-tuc", "/review", "/watchlist"]);
+    expect(navItems(true).map((i) => i.href)).toEqual(["/", "/tin-tuc", "/review", "/cong-dong", "/watchlist"]);
   });
   it("chỉ Trang chủ so khớp đúng đường dẫn", () => {
     expect(navItems(false).filter((i) => i.exact).map((i) => i.href)).toEqual(["/"]);
@@ -615,8 +619,8 @@ describe("trang cá nhân (T39)", () => {
 
 describe("dashboard quản trị (T41)", () => {
   it("mục thanh quản trị: đúng thứ tự, địa chỉ có thật", () => {
-    expect(ADMIN_NAV.map((i) => i.href)).toEqual(["/admin", "/admin/review", "/admin/tin-tuc", "/admin/nguoi-dung", "/admin/phim", undefined, undefined, "/admin/analytics", "/admin/cai-dat"]);
-    expect(ADMIN_NAV.map((i) => i.label)).toEqual(["Dashboard", "Nội dung", "Tin tức", "Người dùng", "Thư viện phim", "Upload video", "Hợp tác", "Analytics", "Cài đặt"]);
+    expect(ADMIN_NAV.map((i) => i.href)).toEqual(["/admin", "/admin/review", "/admin/tin-tuc", "/admin/bai-viet", "/admin/nguoi-dung", "/admin/phim", undefined, undefined, "/admin/analytics", "/admin/cai-dat"]);
+    expect(ADMIN_NAV.map((i) => i.label)).toEqual(["Dashboard", "Nội dung", "Tin tức", "Bài cộng đồng", "Người dùng", "Thư viện phim", "Upload video", "Hợp tác", "Analytics", "Cài đặt"]);
   });
   it("mục đang xem: Dashboard chỉ đúng /admin, mục khác gồm cả trang con", () => {
     expect(adminNavActive("/admin", "/admin")).toBe(true);
@@ -804,6 +808,14 @@ describe("mục menu Tin tức theo dữ liệu thật (T42)", () => {
     expect(navItems(false, false).map((i) => i.href)).toEqual(["/", "/review", "/watchlist"]);
     expect(navItems(true, false).map((i) => i.href)).toContain("/tin-tuc");
   });
+  it("bản thật hiện mục Cộng đồng khi đã có bài đăng, nằm sau Review (T40)", () => {
+    expect(navItems(false, false, true).map((i) => i.href)).toEqual(["/", "/review", "/cong-dong", "/watchlist"]);
+    expect(navItems(false, true, true).map((i) => i.href)).toEqual(["/", "/tin-tuc", "/review", "/cong-dong", "/watchlist"]);
+    expect(navItems(false, false, false).map((i) => i.href)).not.toContain("/cong-dong");
+  });
+  it("làm mới phiên đăng nhập ở trang Cộng đồng", () => {
+    expect(sessionRefresh.matcher).toContain("/cong-dong");
+  });
 });
 
 describe("sửa nhanh và thao tác hàng loạt (T42)", () => {
@@ -970,5 +982,67 @@ describe("tìm theo diễn viên, tin ở cột phụ (T47)", () => {
     expect(sidebarNews(list).map((i) => i.id)).toEqual(["4", "2", "5"]);
     expect(sidebarNews([n("1", false)]).map((i) => i.id)).toEqual(["1"]);
     expect(sidebarNews([])).toEqual([]);
+  });
+});
+
+describe("trang Cộng đồng (T40)", () => {
+  it("menu lọc: mục lạ về Tất cả, không có Gợi ý phim và Bình chọn", () => {
+    expect(COMMUNITY_MENU.map((m) => m.label)).toEqual(["Tất cả", "Review", "Trending", "Thảo luận", "Spoiler zone"]);
+    expect(parseCommunityMuc("trending")).toBe("trending");
+    expect(parseCommunityMuc(["spoiler", "review"])).toBe("spoiler");
+    for (const bad of [undefined, "", "poll", "TRENDING", "__proto__"]) expect(parseCommunityMuc(bad)).toBe("tat-ca");
+  });
+
+  it("?tag= nhận a-z, số, gạch dưới 2 đến 30 ký tự, bỏ dấu # và hoa thường", () => {
+    expect(parseCommunityTag("BoGia")).toBe("bogia");
+    expect(parseCommunityTag("#phim_hay")).toBe("phim_hay");
+    expect(parseCommunityTag(["a1", "b2"])).toBe("a1");
+    for (const bad of [undefined, "", "a", "x".repeat(31), "có dấu", "a b", "a-b", "<script>"]) expect(parseCommunityTag(bad)).toBeNull();
+  });
+
+  it("?before= chỉ nhận thời gian ISO", () => {
+    expect(parseBefore("2026-12-09T10:20:30.123+00:00")).toBe("2026-12-09T10:20:30.123Z");
+    expect(parseBefore("2026-12-09T10:20:30Z")).toBe("2026-12-09T10:20:30.000Z");
+    for (const bad of [undefined, "", "hôm qua", "2026-13-45T99:99:99Z", "1; drop table posts"]) expect(parseBefore(bad)).toBeNull();
+  });
+
+  it("tách hashtag giống luật của database", () => {
+    expect(splitHashtags("Xem #BoGia, hay #phim_hay!")).toEqual([
+      { text: "Xem " },
+      { text: "#BoGia", tag: "bogia" },
+      { text: ", hay " },
+      { text: "#phim_hay", tag: "phim_hay" },
+      { text: "!" },
+    ]);
+    expect(splitHashtags("#dau và cuoi #x2")).toEqual([
+      { text: "#dau", tag: "dau" },
+      { text: " và cuoi " },
+      { text: "#x2", tag: "x2" },
+    ]);
+    // Dính chữ trước, quá ngắn, quá dài, ##: không phải hashtag.
+    const plain = `a#dinh #m ## ##kep #${"x".repeat(31)}`;
+    expect(splitHashtags(plain)).toEqual([{ text: plain }]);
+    expect(splitHashtags("")).toEqual([]);
+    expect(splitHashtags("không có gì").map((p) => p.tag)).toEqual([undefined]);
+    expect(splitHashtags("<b>#a1</b>").some((p) => p.tag === "a1")).toBe(true);
+    // Ghép lại đủ nội dung gốc.
+    const body = "Một #hai ba #bon_nam, sáu";
+    expect(splitHashtags(body).map((p) => p.text).join("")).toBe(body);
+  });
+
+  it("địa chỉ giữ bộ lọc, bỏ giá trị mặc định", () => {
+    expect(communityHref()).toBe("/cong-dong");
+    expect(communityHref({ muc: "tat-ca" })).toBe("/cong-dong");
+    expect(communityHref({ muc: "trending" })).toBe("/cong-dong?muc=trending");
+    expect(communityHref({ tag: "bogia", before: "2026-12-09T00:00:00.000Z" })).toBe("/cong-dong?tag=bogia&before=2026-12-09T00%3A00%3A00.000Z");
+    expect(communityHref({ phim: "bo-gia-2021" })).toBe("/cong-dong?phim=bo-gia-2021");
+  });
+
+  it("thông báo lỗi tiếng Việt cho từng lý do bị từ chối", () => {
+    expect(postErrorMessage("post_needs_display_name")).toContain("tên hiển thị");
+    expect(postErrorMessage("post_no_links")).toContain("liên kết");
+    expect(postErrorMessage("post_rate_limit")).toContain("5 bài");
+    expect(postErrorMessage('new row violates row-level security policy for table "posts"')).toBe(POST_OFF_MESSAGE);
+    expect(postErrorMessage("lỗi khác")).toBe("Không đăng được, vui lòng thử lại.");
   });
 });

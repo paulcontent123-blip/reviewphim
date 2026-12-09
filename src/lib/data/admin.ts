@@ -148,6 +148,26 @@ export async function adminReviews(status: AdminReview["status"], page: number) 
   return { reviews: rows.slice(0, REVIEW_PAGE_SIZE), hasNext: rows.length > REVIEW_PAGE_SIZE };
 }
 
+export interface AdminPost {
+  id: string;
+  body: string;
+  spoiler: boolean;
+  hashtags: string[];
+  likes: number;
+  status: "published" | "hidden";
+  created_at: string;
+  author_name: string;
+  film_slug: string | null;
+  film_title: string | null;
+}
+
+export async function adminPosts(status: AdminPost["status"], page: number) {
+  const rows = unwrap<AdminPost[]>(
+    await (await sessionClient()).rpc("admin_posts", { only_status: status, page_size: REVIEW_PAGE_SIZE + 1, page_offset: page * REVIEW_PAGE_SIZE }),
+  );
+  return { posts: rows.slice(0, REVIEW_PAGE_SIZE), hasNext: rows.length > REVIEW_PAGE_SIZE };
+}
+
 export async function adminSettings(): Promise<SiteSettings> {
   const rows = unwrap<{ ugc_enabled: boolean; premium_enabled: boolean; guest_free_reviews: number; member_free_reviews: number }[]>(
     await (await sessionClient()).rpc("admin_settings"),

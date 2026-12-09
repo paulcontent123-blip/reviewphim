@@ -79,6 +79,21 @@ export async function setReviewStatus(_prev: ActionState, form: FormData): Promi
   return { ok: true };
 }
 
+export async function setPostStatus(_prev: ActionState, form: FormData): Promise<ActionState> {
+  if (!hasSupabase) return NOT_READY;
+  const target = text(form, "post_id");
+  const status = text(form, "status");
+  if (!isUuid(target) || (status !== "hidden" && status !== "published")) return { error: "Yêu cầu không hợp lệ." };
+  const { error } = await (await sessionClient()).rpc("set_post_status", { target, new_status: status });
+  if (error) {
+    console.error("setPostStatus", error.message);
+    return { error: adminError(error) };
+  }
+  revalidatePath("/cong-dong");
+  revalidatePath("/admin/bai-viet");
+  return { ok: true };
+}
+
 export async function saveSettings(_prev: ActionState, form: FormData): Promise<ActionState> {
   if (!hasSupabase) return NOT_READY;
   const s = parseSettings(form);

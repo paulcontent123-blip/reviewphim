@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { POST_MAX, POST_MIN, POST_OFF_MESSAGE, postErrorMessage } from "@/lib/community";
 import { canPostContent, CONTENT_OFF_MESSAGE, SELF_LIKE_MESSAGE } from "@/lib/content";
 import { nameFormatError, nameSaveError, normalizeName } from "@/lib/display-name";
 import { hasSupabase } from "@/lib/env";
@@ -234,4 +235,61 @@ export async function setDisplayNameForm(_prev: ActionState, form: FormData): Pr
   const res = await saveDisplayName(String(form.get("display_name") ?? ""));
   if (res.ok) revalidatePath("/ca-nhan");
   return res;
+}
+
+const POST_NOT_DELETED: ActionState = { error: "Không xóa được bài này. Hãy tải lại trang." };
+
+/** Đăng bài ở trang Cộng đồng. Hashtag, giới hạn đăng và cấm liên kết do database ép; ở đây chỉ báo lỗi dễ hiểu. */
+export async function createPost(_prev: ActionState, form: FormData): Promise<ActionState> {
+  if (!hasSupabase) return NOT_READY;
+  const body = String(form.get("body") ?? "").trim();
+  const filmId = String(form.get("film_id") ?? "");
+  if (body.length < POST_MIN || body.length > POST_MAX) return { error: `Bài đăng dài từ ${POST_MIN} đến ${POST_MAX} ký tự.` };
+  if (filmId && !isUuid(filmId)) return { error: "Không tìm thấy phim." };
+  const db = await sessionClient();
+  const { data } = await db.auth.getUser();
+  if (!data.user) return SIGN_IN;
+  if (!(await canPostContent(db))) return { error: POST_OFF_MESSAGE };
+  const { error } = await db.from("posts").insert({ author_id: data.user.id, body, film_id: filmId || null, spoiler: form.get("spoiler") === "on" });
+  if (error) {
+    console.error("createPost", error.message);
+    return { error: postErrorMessage(error.message) };
+  }
+  revalidatePath("/cong-dong");
+  return { ok: true };
+}
+
+/** Xóa bài của mình, kể cả khi công tắc nội dung tắt. */
+export async function deleteMyPost(postId: string): Promise<ActionState> {
+  if (!hasSupabase) return NOT_READY;
+  if (!isUuid(postId)) return POST_NOT_DELETED;
+  const db = await sessionClient();
+  const { data: auth } = await db.auth.getUser();
+  if (!auth.user) return SIGN_IN;
+  const { data, error } = await db.from("posts").delete().eq("id", postId).eq("author_id", auth.user.id).select("id");
+  if (error) {
+    console.error("deleteMyPost", error.message);
+    return FAILED;
+  }
+  if (!data?.length) return POST_NOT_DELETED;
+  revalidatePath("/cong-dong");
+  return { ok: true };
+}
+
+/** Thích hoặc bỏ thích bài. Bỏ thích vẫn được khi công tắc tắt. */
+export async function togglePostLike(postId: string, like: boolean): Promise<ActionState> {
+  if (!hasSupabase) return NOT_READY;
+  if (!isUuid(postId)) return FAILED;
+  const db = await sessionClient();
+  const { data } = await db.auth.getUser();
+  if (!data.user) return SIGN_IN;
+  if (like && !(await canPostContent(db))) return { error: POST_OFF_MESSAGE };
+  const row = { user_id: data.user.id, post_id: postId };
+  const { error } = like ? await db.from("post_likes").insert(row) : await db.from("post_likes").delete().match(row);
+  if (error && error.code !== "23505") {
+    console.error("togglePostLike", error.message);
+    return FAILED;
+  }
+  revalidatePath("/cong-dong");
+  return { ok: true };
 }

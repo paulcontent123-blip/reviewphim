@@ -8,7 +8,7 @@ test("thanh menu: khách thấy các mục có trang thật, ô tìm kiếm có 
   await page.goto("/");
   for (const name of ["Trang chủ", "Review", "Watchlist"]) await expect(main(page).getByRole("link", { name, exact: true })).toBeVisible();
   // Mục chưa có chức năng không hiện, để không dẫn tới trang 404.
-  for (const name of ["Lịch chiếu", "Cộng đồng", "Hợp tác"]) await expect(main(page).getByRole("link", { name })).toHaveCount(0);
+  for (const name of ["Lịch chiếu", "Hợp tác"]) await expect(main(page).getByRole("link", { name })).toHaveCount(0);
   await expect(main(page).getByRole("search").locator("svg")).toBeVisible();
   await expect(main(page).getByRole("link", { name: "Đăng nhập", exact: true })).toBeVisible();
   await expect(main(page).getByRole("button", { name: "Tài khoản" })).toHaveCount(0);

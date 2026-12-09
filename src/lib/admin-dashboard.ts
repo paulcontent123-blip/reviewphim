@@ -5,6 +5,7 @@ export const ADMIN_NAV: ({ label: string; href: string; soon?: never } | { label
   { href: "/admin", label: "Dashboard" },
   { href: "/admin/review", label: "Nội dung" },
   { href: "/admin/tin-tuc", label: "Tin tức" },
+  { href: "/admin/bai-viet", label: "Bài cộng đồng" },
   { href: "/admin/nguoi-dung", label: "Người dùng" },
   { href: "/admin/phim", label: "Thư viện phim" },
   { label: "Upload video", soon: true },

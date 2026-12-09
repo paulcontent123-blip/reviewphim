@@ -1,0 +1,152 @@
+import { expect, test, type Page } from "@playwright/test";
+import { communityUser, rows, seedPost, testData } from "./data";
+import { signIn } from "./session";
+
+const article = (page: Page, name: string) => page.getByRole("article", { name: `Bài của ${name}` });
+const composer = (page: Page) => page.getByRole("form", { name: "Đăng bài" });
+
+async function guestPage(page: Page) {
+  const baseURL = test.info().project.use.baseURL;
+  const context = await page.context().browser()!.newContext({ baseURL });
+  return { page: await context.newPage(), close: () => context.close() };
+}
+
+test("khách: đọc được trang, thấy lời mời đăng nhập; bấm thích thì đi đăng nhập", async ({ page }) => {
+  const { runId } = testData();
+  const author = await communityUser(runId, "cd1", `E2E CD1 ${runId}`);
+  await seedPost(author.id, `Bài cho khách xem #khach${runId}`);
+  await page.goto(`/cong-dong?tag=khach${runId}`);
+  await expect(page.getByRole("heading", { level: 1, name: "Cộng đồng" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Đăng nhập", exact: true }).first()).toBeVisible();
+  await expect(composer(page)).toHaveCount(0);
+  const menu = page.getByRole("navigation", { name: "Lọc bài" });
+  await expect(menu.getByRole("link")).toHaveText(["Tất cả", "Review", "Trending", "Thảo luận", "Spoiler zone"]);
+  await expect(menu.getByRole("link", { name: "Tất cả" })).toHaveAttribute("aria-current", "page");
+  await expect(article(page, author.name)).toContainText(`#khach${runId}`);
+  await article(page, author.name).getByRole("link", { name: /Thích/ }).click();
+  await expect(page).toHaveURL(/\/dang-nhap\?next=%2Fcong-dong$/);
+  // Trang Cộng đồng không để công cụ tìm kiếm lập chỉ mục.
+  await page.goto("/cong-dong");
+  await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/);
+  // Mục menu có khi đã có bài đăng.
+  await expect(page.getByRole("navigation", { name: "Chính", exact: true }).getByRole("link", { name: "Cộng đồng", exact: true })).toBeVisible();
+});
+
+test("người đã có tên: đăng bài kèm phim, spoiler, hashtag; lọc theo hashtag; thích; xóa", async ({ page }) => {
+  const { runId, filmSlug } = testData();
+  const user = await communityUser(runId, "cd2", `E2E CD2 ${runId}`);
+  const tag = `thu${runId}`;
+  await signIn(page, user, "/cong-dong");
+  await expect(composer(page)).toBeVisible();
+
+  await composer(page).getByLabel("Nội dung bài đăng").fill(`Bài thử rất hay #${tag} và #Phim_Thu`);
+  await composer(page).getByLabel("Gắn phim").selectOption({ label: `[E2E] Phim thử ${runId}` });
+  await composer(page).getByLabel("Có tiết lộ nội dung").check();
+  await composer(page).getByRole("button", { name: "Đăng", exact: true }).click();
+  // Đăng xong thì ô nhập trống và bài hiện ngay.
+  await expect(composer(page).getByLabel("Nội dung bài đăng")).toHaveValue("");
+  const mine = article(page, user.name);
+  await expect(mine).toBeVisible();
+  await expect(mine.getByRole("link", { name: `[E2E] Phim thử ${runId}` })).toHaveAttribute("href", `/phim/${filmSlug}`);
+  // Có tiết lộ nội dung thì bị che tới khi bấm.
+  await expect(mine.getByText("Bài viết tiết lộ nội dung phim")).toBeVisible();
+  await mine.getByText("Bài viết tiết lộ nội dung phim").click();
+  await mine.getByRole("link", { name: `#${tag}` }).click();
+  await expect(page).toHaveURL(`/cong-dong?tag=${tag}`);
+  await expect(page.getByText(`Đang lọc:`)).toBeVisible();
+  await expect(mine).toBeVisible();
+  expect(await rows<{ hashtags: string[] }>(`posts?select=hashtags&author_id=eq.${user.id}`)).toEqual([{ hashtags: [tag, "phim_thu"] }]);
+
+  // Spoiler zone và Thảo luận (bài không gắn phim): bài này có phim nên chỉ hiện ở Spoiler zone.
+  await page.getByRole("navigation", { name: "Lọc bài" }).getByRole("link", { name: "Spoiler zone" }).click();
+  await expect(page).toHaveURL("/cong-dong?muc=spoiler");
+  await page.goto("/cong-dong?muc=thao-luan");
+  await expect(article(page, user.name)).toHaveCount(0);
+
+  // Thích rồi bỏ thích.
+  await page.goto(`/cong-dong?tag=${tag}`);
+  const like = mine.getByRole("button", { name: /Thích/ });
+  await expect(like).toHaveText("♡ 0 Thích");
+  await like.click();
+  await expect(like).toHaveText("♥ 1 Thích");
+  expect(await rows<{ likes: number }>(`posts?select=likes&author_id=eq.${user.id}`)).toEqual([{ likes: 1 }]);
+  await like.click();
+  await expect(like).toHaveText("♡ 0 Thích");
+
+  // Xóa bài của mình.
+  page.once("dialog", (d) => d.accept());
+  await mine.getByRole("button", { name: "Xóa" }).click();
+  await expect(mine).toHaveCount(0);
+  expect(await rows(`posts?select=id&author_id=eq.${user.id}`)).toHaveLength(0);
+});
+
+test("bài bị từ chối: có liên kết, quá 5 bài mỗi giờ; ô nhập vẫn giữ nội dung", async ({ page }) => {
+  const { runId } = testData();
+  const user = await communityUser(runId, "cd3", `E2E CD3 ${runId}`);
+  await signIn(page, user, "/cong-dong");
+  const box = composer(page).getByLabel("Nội dung bài đăng");
+  await box.fill("Xem phim này ở http://example.com nhé");
+  await composer(page).getByRole("button", { name: "Đăng", exact: true }).click();
+  await expect(composer(page).getByRole("alert")).toContainText("liên kết");
+  await expect(box).toHaveValue("Xem phim này ở http://example.com nhé");
+
+  for (let i = 0; i < 5; i++) await seedPost(user.id, `Bài có sẵn số ${i} ${runId}`);
+  await box.fill("Bài thứ sáu");
+  await composer(page).getByRole("button", { name: "Đăng", exact: true }).click();
+  await expect(composer(page).getByRole("alert")).toContainText("5 bài");
+  await expect(box).toHaveValue("Bài thứ sáu");
+});
+
+test("tài khoản chưa đặt tên hiển thị được nhắc đặt tên thay vì thấy ô soạn", async ({ page }) => {
+  const { runId } = testData();
+  const user = await communityUser(runId, "cd4", null);
+  await signIn(page, user, "/cong-dong");
+  await expect(page.getByText("Bạn cần đặt tên hiển thị trước khi đăng bài.")).toBeVisible();
+  await expect(composer(page)).toHaveCount(0);
+});
+
+test("quản trị ẩn bài: khách không thấy, chủ bài thấy kèm nhãn; hiện lại thì khách thấy", async ({ page }) => {
+  const { runId, admin } = testData();
+  const owner = await communityUser(runId, "cd5", `E2E CD5 ${runId}`);
+  const tag = `an${runId}`;
+  const body = `Bài sẽ bị ẩn #${tag}`;
+  await seedPost(owner.id, body);
+  const adminRow = () => page.getByRole("article", { name: `Bài của ${owner.name}` }).filter({ hasText: body });
+
+  await signIn(page, admin, "/admin/bai-viet");
+  await adminRow().getByRole("button", { name: "Ẩn bài" }).click();
+  await expect(adminRow()).toHaveCount(0);
+
+  const guest = await guestPage(page);
+  try {
+    await guest.page.goto(`/cong-dong?tag=${tag}`);
+    await expect(guest.page.getByText("Chưa có bài nào ở mục này.")).toBeVisible();
+    // Chủ bài vẫn thấy bài của mình, kèm nhãn.
+    await signIn(guest.page, owner, `/cong-dong?tag=${tag}`);
+    await expect(guest.page.getByText("Đang bị ẩn: chỉ mình bạn thấy bài này")).toBeVisible();
+  } finally {
+    await guest.close();
+  }
+
+  await page.goto("/admin/bai-viet?trang-thai=an");
+  await adminRow().getByRole("button", { name: "Hiện lại" }).click();
+  await expect(adminRow()).toHaveCount(0);
+  const reader = await guestPage(page);
+  try {
+    await reader.page.goto(`/cong-dong?tag=${tag}`);
+    await expect(reader.page.getByText(body)).toBeVisible();
+  } finally {
+    await reader.close();
+  }
+});
+
+test("khách bị chuyển tới đăng nhập khi vào quản trị bài; 360px không tràn ngang", async ({ page }) => {
+  const { runId } = testData();
+  const response = await page.goto("/admin/bai-viet");
+  expect(response?.url()).toContain("/dang-nhap");
+  await page.setViewportSize({ width: 360, height: 800 });
+  for (const path of ["/cong-dong", "/cong-dong?muc=trending", "/cong-dong?muc=review", `/cong-dong?tag=khach${runId}`]) {
+    await page.goto(path);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), path).toBeLessThanOrEqual(0);
+  }
+});

@@ -36,7 +36,7 @@ const name = (uid: string, value: string) => db.query("update profiles set displ
 beforeAll(async () => {
   db = new PGlite();
   await db.exec(SUPABASE_STUB);
-  for (const f of ["0001_techspec", "0002_phase1", "0003_review_moderation", "0004_content_switch", "0005_display_name", "0006_premium", "0007_admin", "0008_no_self_like", "0009_review_feed_backdrop", "0010_watchlist", "0011_admin_dashboard", "0012_news", "0013_admin_settings_stats"]) {
+  for (const f of ["0001_techspec", "0002_phase1", "0003_review_moderation", "0004_content_switch", "0005_display_name", "0006_premium", "0007_admin", "0008_no_self_like", "0009_review_feed_backdrop", "0010_watchlist", "0011_admin_dashboard", "0012_news", "0013_admin_settings_stats", "0014_community"]) {
     await db.exec(readFileSync(`supabase/migrations/${f}.sql`, "utf8"));
   }
   await db.query("insert into auth.users values ($1), ($2)", [A, B]);
@@ -1193,5 +1193,185 @@ describe("cài đặt và thống kê quản trị (T45)", () => {
       await expect(user(SUSER, q)).rejects.toThrow(/admin_only/);
       await expect(anon(q)).rejects.toThrow(/permission denied/);
     }
+  });
+});
+
+describe("cộng đồng (T40)", () => {
+  const CADMIN = "81000000-0000-4000-8000-000000000000";
+  const CA = "82000000-0000-4000-8000-000000000000";
+  const CB = "83000000-0000-4000-8000-000000000000";
+  const CNONAME = "84000000-0000-4000-8000-000000000000";
+  const post = (uid: string, body: string, film_id: string | null = null, spoiler = false) =>
+    user(uid, "insert into posts (author_id, body, film_id, spoiler) values ($1, $2, $3, $4) returning id, hashtags, status, likes", [uid, body, film_id, spoiler]);
+
+  beforeAll(async () => {
+    await db.query("insert into auth.users (id) values ($1), ($2), ($3), ($4)", [CADMIN, CA, CB, CNONAME]);
+    await db.query("update profiles set role = 'admin' where id = $1", [CADMIN]);
+    await name(CADMIN, "Admin Cong Dong");
+    await name(CA, "Nguoi Mot");
+    await name(CB, "Nguoi Hai");
+  });
+  afterEach(async () => {
+    await db.query("delete from posts where author_id in ($1, $2, $3, $4)", [CADMIN, CA, CB, CNONAME]);
+    await db.query("update site_settings set ugc_enabled = true");
+  });
+
+  it("đăng được, hashtag do database tính và bỏ giá trị client gửi", async () => {
+    const [row] = (await post(CA, "Hôm nay xem #BoGia và #bogia, #Phim_Hay #a #x_y_z rất #hay #hay2 #nhieu #qua")) as { hashtags: string[]; status: string; likes: number }[];
+    expect(row.hashtags).toEqual(["bogia", "phim_hay", "x_y_z", "hay", "hay2"]);
+    expect(row.status).toBe("published");
+    await expect(user(CA, "insert into posts (author_id, body, hashtags) values ($1, 'abc xyz', '{gia}')", [CA])).rejects.toThrow(/permission denied/);
+    await expect(user(CA, "insert into posts (author_id, body, likes) values ($1, 'abc xyz', 99)", [CA])).rejects.toThrow(/permission denied/);
+    await expect(user(CA, "insert into posts (author_id, body, status) values ($1, 'abc xyz', 'hidden')", [CA])).rejects.toThrow(/permission denied/);
+  });
+
+  it("không hashtag khi dính chữ khác, độ dài ngoài 2 đến 30", async () => {
+    const [row] = (await post(CA, `a#dinh #m ok#no #${"x".repeat(31)} #${"y".repeat(30)}`)) as { hashtags: string[] }[];
+    expect(row.hashtags).toEqual(["y".repeat(30)]);
+  });
+
+  it("độ dài nội dung 3 đến 1000", async () => {
+    await expect(post(CA, "ab")).rejects.toThrow(/check/);
+    await expect(post(CA, "x".repeat(1001))).rejects.toThrow(/check/);
+    await post(CA, "x".repeat(1000));
+  });
+
+  it("không đăng giúp người khác", async () => {
+    await expect(user(CA, "insert into posts (author_id, body) values ($1, 'giả mạo')", [CB])).rejects.toThrow(/row-level security/);
+    await expect(anon("insert into posts (author_id, body) values ($1, 'khách')", [CA])).rejects.toThrow(/permission denied/);
+  });
+
+  it("cần tên hiển thị", async () => {
+    await expect(post(CNONAME, "Chưa có tên")).rejects.toThrow(/post_needs_display_name/);
+  });
+
+  it("cấm liên kết", async () => {
+    for (const t of ["xem http://a.com đi", "xem HTTPS://a.com", "vào www.abc.vn nhé"]) await expect(post(CA, t)).rejects.toThrow(/post_no_links/);
+    await post(CA, "nhắc tới www thôi thì được"); // không có dấu chấm sau www
+  });
+
+  it("tối đa 5 bài mỗi giờ mỗi người", async () => {
+    for (let i = 0; i < 5; i++) await post(CB, `Bài số ${i} nội dung`);
+    await expect(post(CB, "Bài thứ sáu")).rejects.toThrow(/post_rate_limit/);
+    await post(CA, "Người khác vẫn đăng được");
+    await db.query("update posts set created_at = now() - interval '2 hours' where author_id = $1", [CB]);
+    await post(CB, "Qua giờ thì đăng lại được");
+  });
+
+  it("công tắc nội dung tắt thì không đăng, không thích, nhưng vẫn xóa và bỏ thích", async () => {
+    const [mine] = (await post(CA, "Bài của A")) as { id: string }[];
+    const [other] = (await post(CB, "Bài của B")) as { id: string }[];
+    await user(CA, "insert into post_likes (user_id, post_id) values ($1, $2)", [CA, other.id]);
+    await db.query("update site_settings set ugc_enabled = false");
+    await expect(post(CA, "Bài mới")).rejects.toThrow(/row-level security/);
+    await expect(user(CB, "insert into post_likes (user_id, post_id) values ($1, $2)", [CB, mine.id])).rejects.toThrow(/row-level security/);
+    await user(CA, "delete from post_likes where post_id = $1", [other.id]);
+    expect(await user(CA, "delete from posts where id = $1 returning id", [mine.id])).toHaveLength(1);
+  });
+
+  it("thích: mỗi người một lượt, đếm bằng trigger, bỏ thích giảm số, được tự thích", async () => {
+    const [p] = (await post(CA, "Bài để thích")) as { id: string }[];
+    const like = (uid: string) => user(uid, "insert into post_likes (user_id, post_id) values ($1, $2)", [uid, p.id]);
+    await like(CB);
+    await like(CA); // tự thích được (khác review)
+    await expect(like(CB)).rejects.toThrow(/duplicate key/);
+    expect(await anon("select likes from posts where id = $1", [p.id])).toEqual([{ likes: 2 }]);
+    await user(CB, "delete from post_likes where post_id = $1 and user_id = $2", [p.id, CB]);
+    expect(await anon("select likes from posts where id = $1", [p.id])).toEqual([{ likes: 1 }]);
+    await expect(user(CA, "insert into post_likes (user_id, post_id) values ($1, $2)", [CB, p.id])).rejects.toThrow(/row-level security/);
+  });
+
+  it("chỉ thấy lượt thích của mình; khách không đọc được bảng thích", async () => {
+    const [p] = (await post(CA, "Bài có lượt thích")) as { id: string }[];
+    await user(CB, "insert into post_likes (user_id, post_id) values ($1, $2)", [CB, p.id]);
+    expect(await user(CA, "select * from post_likes")).toHaveLength(0);
+    expect(await user(CB, "select * from post_likes")).toHaveLength(1);
+    await expect(anon("select * from post_likes")).rejects.toThrow(/permission denied/);
+  });
+
+  it("không thích bài bị ẩn hoặc không có", async () => {
+    const [p] = (await post(CA, "Bài sẽ bị ẩn")) as { id: string }[];
+    await user(CADMIN, "select set_post_status($1, 'hidden')", [p.id]);
+    await expect(user(CB, "insert into post_likes (user_id, post_id) values ($1, $2)", [CB, p.id])).rejects.toThrow(/row-level security/);
+  });
+
+  it("bài bị ẩn chỉ chủ bài thấy; hiện lại thì ai cũng thấy", async () => {
+    const [p] = (await post(CA, "Bài bị ẩn thử")) as { id: string }[];
+    await user(CADMIN, "select set_post_status($1, 'hidden')", [p.id]);
+    expect(await anon("select id from posts where id = $1", [p.id])).toHaveLength(0);
+    expect(await user(CB, "select id from posts where id = $1", [p.id])).toHaveLength(0);
+    expect(await anon("select id from post_feed where id = $1", [p.id])).toHaveLength(0);
+    expect(await user(CA, "select status from post_feed where id = $1", [p.id])).toEqual([{ status: "hidden" }]);
+    await user(CADMIN, "select set_post_status($1, 'published')", [p.id]);
+    expect(await anon("select id from posts where id = $1", [p.id])).toHaveLength(1);
+  });
+
+  it("xóa: chỉ chủ bài; không sửa được bài", async () => {
+    const [p] = (await post(CA, "Bài để xóa")) as { id: string }[];
+    expect(await user(CB, "delete from posts where id = $1 returning id", [p.id])).toHaveLength(0);
+    await expect(anon("delete from posts where id = $1", [p.id])).rejects.toThrow(/permission denied/);
+    await expect(user(CA, "update posts set body = 'sửa lại' where id = $1", [p.id])).rejects.toThrow(/permission denied/);
+    expect(await user(CA, "delete from posts where id = $1 returning id", [p.id])).toHaveLength(1);
+  });
+
+  it("view post_feed kèm tên tác giả, vai trò và phim gắn kèm", async () => {
+    await post(CA, "Bài có phim #bogia", film, true);
+    expect(await anon("select author_name, author_role, film_slug, film_title, spoiler, hashtags from post_feed")).toEqual([
+      { author_name: "Nguoi Mot", author_role: "viewer", film_slug: "bo-gia-2021", film_title: "Bố Già: Đặc Biệt", spoiler: true, hashtags: ["bogia"] },
+    ]);
+  });
+
+  it("xóa phim thì bài còn, mất phần gắn phim", async () => {
+    const f = await db.query<{ id: string }>("insert into films (slug, title) values ('phim-tam-cd', 'Tạm') returning id");
+    await post(CA, "Bài gắn phim tạm", f.rows[0].id);
+    await db.query("delete from films where id = $1", [f.rows[0].id]);
+    expect(await anon("select film_slug from post_feed")).toEqual([{ film_slug: null }]);
+  });
+
+  it("trending: đếm hashtag bài đang hiển thị trong khoảng ngày, không lộ bài ẩn", async () => {
+    await post(CA, "#bogia #hay");
+    await post(CB, "#bogia");
+    const [hid] = (await post(CB, "#an_di #bogia")) as { id: string }[];
+    await user(CADMIN, "select set_post_status($1, 'hidden')", [hid.id]);
+    await db.query("insert into posts (author_id, body) values ($1, '#cu_roi'), ($1, '#bogia cu')", [CA]);
+    await db.query("update posts set created_at = now() - interval '10 days' where body in ('#cu_roi', '#bogia cu')");
+    expect(await anon("select * from trending_hashtags(7, 5)")).toEqual([
+      { tag: "bogia", posts: 2 },
+      { tag: "hay", posts: 1 },
+    ]);
+    const month = (await anon("select tag, posts from trending_hashtags(30, 10)")) as { tag: string; posts: string }[];
+    expect(month.map((t) => [t.tag, Number(t.posts)])).toEqual([["bogia", 3], ["cu_roi", 1], ["hay", 1]]);
+    expect(await anon("select * from trending_hashtags(7, 1)")).toHaveLength(1);
+  });
+
+  it("top reviewer tuần: đếm review có nội dung đang hiển thị, chỉ trả tên", async () => {
+    await db.query("delete from reviews where author_id in ($1, $2)", [CA, CB]);
+    const f2 = await db.query<{ id: string }>("insert into films (slug, title) values ('phim-top-1', 'Top 1'), ('phim-top-2', 'Top 2') returning id");
+    const ins = (uid: string, fid: string, content: string | null, status = "published") =>
+      db.query("insert into reviews (film_id, author_id, title, content, score, status) values ($1, $2, 'Tiêu đề review', $3, 8, $4)", [fid, uid, content, status]);
+    await ins(CA, f2.rows[0].id, LONG);
+    await ins(CA, f2.rows[1].id, LONG);
+    await ins(CB, f2.rows[0].id, LONG);
+    await ins(CB, f2.rows[1].id, LONG, "hidden");
+    await ins(CNONAME, f2.rows[0].id, null);
+    const top = await anon("select * from top_reviewers(7, 3)");
+    expect(top).toEqual([
+      { display_name: "Nguoi Mot", reviews: 2 },
+      { display_name: "Nguoi Hai", reviews: 1 },
+    ]);
+    await db.query("delete from reviews where author_id in ($1, $2, $3)", [CA, CB, CNONAME]);
+    expect(await anon("select * from top_reviewers(7, 3)")).toEqual([]);
+  });
+
+  it("quản trị: liệt kê, ẩn, hiện; người thường và khách bị từ chối", async () => {
+    const [p] = (await post(CA, "Bài cho quản trị")) as { id: string }[];
+    expect((await user(CADMIN, "select body, author_name from admin_posts('published')")) as { body: string }[]).toEqual([{ body: "Bài cho quản trị", author_name: "Nguoi Mot" }]);
+    await user(CADMIN, "select set_post_status($1, 'hidden')", [p.id]);
+    expect(await user(CADMIN, "select id from admin_posts('hidden')")).toHaveLength(1);
+    await expect(user(CA, "select * from admin_posts('published')")).rejects.toThrow(/admin_only/);
+    await expect(user(CA, "select set_post_status($1, 'hidden')", [p.id])).rejects.toThrow(/admin_only/);
+    await expect(anon("select * from admin_posts('published')")).rejects.toThrow(/permission denied/);
+    await expect(user(CADMIN, "select set_post_status($1, 'xoa')", [p.id])).rejects.toThrow(/check/);
+    await expect(user(CADMIN, "select set_post_status('00000000-0000-4000-8000-000000000999', 'hidden')")).rejects.toThrow(/post_not_found/);
   });
 });
