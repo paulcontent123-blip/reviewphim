@@ -7,6 +7,7 @@ import { deleteMyPost, togglePostLike } from "@/app/actions";
 import { communityHref, POST_OFF_MESSAGE } from "@/lib/community";
 import { browserClient } from "@/lib/supabase/browser";
 import { useAuth } from "@/store/auth";
+import { ReportPost } from "./ReportPost";
 import { ShareButton } from "./ShareButton";
 import { useCanPost } from "./useCanPost";
 
@@ -58,6 +59,7 @@ export function PostActions({ postId, authorId, likes, createdAt, hideShare, onE
           </button>
         )}
         {!hideShare && <ShareButton title="Bài trên Cộng đồng ReviewPhim" path={sharePath} className={ACT} statusClass="text-fg3" label="↗ Chia sẻ" />}
+        {!hideShare && <ReportPost postId={postId} authorId={authorId} />}
         {mine && (
           <div className="ml-auto flex items-center">
             {onEdit && (

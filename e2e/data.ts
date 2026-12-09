@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 
 const FILM_SLUG = /^e2e-[0-9a-f]{8}$/;
 const NEWS_SLUG = /^e2e-[0-9a-f]{8}-[a-z0-9-]+$/;
-const USER_EMAIL = /^e2e-[0-9a-f]{8}(-admin|-pw|-rt|-pf[1-9]|-cd[1-6])?@example\.com$/;
+const USER_EMAIL = /^e2e-[0-9a-f]{8}(-admin|-pw|-rt|-pf[1-9]|-cd[1-9])?@example\.com$/;
 const STALE_MS = 60 * 60 * 1000;
 
 export interface TestData {
@@ -129,8 +129,8 @@ export async function extraUser(runId: string, tag: "pw" | "rt" | "pf1" | "pf2" 
   return { id, email, password };
 }
 
-/** Tài khoản cho test Cộng đồng (tag cd1 đến cd6). name null: chưa đặt tên hiển thị. */
-export async function communityUser<N extends string | null>(runId: string, tag: "cd1" | "cd2" | "cd3" | "cd4" | "cd5" | "cd6", name: N) {
+/** Tài khoản cho test Cộng đồng (tag cd1 đến cd9). name null: chưa đặt tên hiển thị. */
+export async function communityUser<N extends string | null>(runId: string, tag: "cd1" | "cd2" | "cd3" | "cd4" | "cd5" | "cd6" | "cd7" | "cd8" | "cd9", name: N) {
   const email = `e2e-${runId}-${tag}@example.com`;
   const password = randomUUID();
   const { id } = await call<{ id: string }>("POST", "/auth/v1/admin/users", { email, password, email_confirm: true });
@@ -142,6 +142,11 @@ export async function communityUser<N extends string | null>(runId: string, tag:
 export async function seedPost(authorId: string, body: string): Promise<string> {
   const [row] = await call<{ id: string }[]>("POST", "/rest/v1/posts?select=id", { author_id: authorId, body });
   return row.id;
+}
+
+/** Báo cáo tạo sẵn bằng khóa secret (xóa cùng tài khoản người báo cáo). */
+export async function seedReport(postId: string, reporterId: string, reason: string, note: string | null = null): Promise<void> {
+  await call("POST", "/rest/v1/post_reports?select=id", { post_id: postId, reporter_id: reporterId, reason, note });
 }
 
 /** Ẩn bài đăng như quản trị (để thử bài bị ẩn không sửa được). */

@@ -70,6 +70,32 @@ export function communityHref({ muc, tag, phim, before }: { muc?: CommunityMuc; 
   return p.size ? `/cong-dong?${p}` : "/cong-dong";
 }
 
+export const REPORT_NOTE_MAX = 300;
+export const REPORTS_PER_HOUR = 10;
+
+/** Lý do báo cáo bài (mã khớp ràng buộc của bảng post_reports, migration 0016). */
+export const REPORT_REASONS = [
+  { code: "spam", label: "Spam hoặc quảng cáo" },
+  { code: "harass", label: "Xúc phạm hoặc quấy rối" },
+  { code: "spoiler", label: "Tiết lộ nội dung phim mà không đánh dấu Spoiler" },
+  { code: "inappropriate", label: "Nội dung không phù hợp" },
+  { code: "other", label: "Lý do khác" },
+] as const;
+
+export type ReportReason = (typeof REPORT_REASONS)[number]["code"];
+
+export const isReportReason = (v: unknown): v is ReportReason => REPORT_REASONS.some((r) => r.code === v);
+export const reportReasonLabel = (code: string) => REPORT_REASONS.find((r) => r.code === code)?.label ?? code;
+
+/** Thông báo cho người dùng từ lỗi database khi báo cáo bài. */
+export function reportErrorMessage(error: { code?: string; message: string }): string {
+  if (error.code === "23505") return "Bạn đã báo cáo bài này rồi.";
+  if (error.message.includes("report_own_post")) return "Bạn không thể báo cáo bài của chính mình.";
+  if (error.message.includes("report_post_unavailable")) return "Bài này không còn hiển thị nên không báo cáo được.";
+  if (error.message.includes("report_rate_limit")) return `Bạn đã báo cáo ${REPORTS_PER_HOUR} bài trong một giờ qua. Hãy quay lại sau.`;
+  return "Không gửi được báo cáo, vui lòng thử lại.";
+}
+
 /** Thông báo cho người dùng từ lỗi database khi đăng bài. */
 export function postErrorMessage(message: string): string {
   if (message.includes("post_needs_display_name")) return "Bạn cần đặt tên hiển thị trước khi đăng bài. Hãy đặt tên ở trang cá nhân.";

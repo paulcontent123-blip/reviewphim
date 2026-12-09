@@ -1046,3 +1046,23 @@ describe("trang Cộng đồng (T40)", () => {
     expect(postErrorMessage("lỗi khác")).toBe("Không đăng được, vui lòng thử lại.");
   });
 });
+
+describe("báo cáo bài vi phạm (T51)", () => {
+  const { REPORT_REASONS, isReportReason, reportReasonLabel, reportErrorMessage } = community;
+
+  it("năm lý do, mã khớp ràng buộc của database", () => {
+    expect(REPORT_REASONS.map((r) => r.code)).toEqual(["spam", "harass", "spoiler", "inappropriate", "other"]);
+    for (const r of REPORT_REASONS) expect(isReportReason(r.code)).toBe(true);
+    for (const bad of ["", "SPAM", "xoa", undefined, null, 1]) expect(isReportReason(bad)).toBe(false);
+    expect(reportReasonLabel("spam")).toBe("Spam hoặc quảng cáo");
+    expect(reportReasonLabel("la")).toBe("la");
+  });
+
+  it("thông báo lỗi tiếng Việt cho từng lý do bị từ chối", () => {
+    expect(reportErrorMessage({ code: "23505", message: "duplicate key" })).toContain("đã báo cáo");
+    expect(reportErrorMessage({ message: "report_own_post" })).toContain("chính mình");
+    expect(reportErrorMessage({ message: "report_post_unavailable" })).toContain("không còn hiển thị");
+    expect(reportErrorMessage({ message: "report_rate_limit" })).toContain("10 bài");
+    expect(reportErrorMessage({ message: "lỗi khác" })).toBe("Không gửi được báo cáo, vui lòng thử lại.");
+  });
+});

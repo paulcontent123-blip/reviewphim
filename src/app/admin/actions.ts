@@ -94,6 +94,22 @@ export async function setPostStatus(_prev: ActionState, form: FormData): Promise
   return { ok: true };
 }
 
+/** Xử lý báo cáo của một bài: action "hide" ẩn bài, "dismiss" giữ bài và bỏ qua báo cáo. */
+export async function resolvePostReports(_prev: ActionState, form: FormData): Promise<ActionState> {
+  if (!hasSupabase) return NOT_READY;
+  const target = text(form, "post_id");
+  const action = text(form, "action");
+  if (!isUuid(target) || (action !== "hide" && action !== "dismiss")) return { error: "Yêu cầu không hợp lệ." };
+  const { error } = await (await sessionClient()).rpc("resolve_post_reports", { target, action });
+  if (error) {
+    console.error("resolvePostReports", error.message);
+    return { error: adminError(error) };
+  }
+  revalidatePath("/cong-dong");
+  revalidatePath("/admin", "layout");
+  return { ok: true };
+}
+
 export async function saveSettings(_prev: ActionState, form: FormData): Promise<ActionState> {
   if (!hasSupabase) return NOT_READY;
   const s = parseSettings(form);

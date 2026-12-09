@@ -6,7 +6,7 @@ import { ADMIN_NAV, adminNavActive } from "@/lib/admin-dashboard";
 import { SignOutButton } from "../SignOutButton";
 
 /** Thanh quản trị tối theo demo (admin-nav): logo, nhãn ADMIN, các mục, Về site, Đăng xuất. */
-export function AdminNav() {
+export function AdminNav({ pendingReports = 0 }: { pendingReports?: number }) {
   const path = usePathname();
   return (
     <header className="sticky top-0 z-50 border-b border-[rgba(197,48,48,0.2)] bg-[#1A0A14] text-[rgba(245,240,232,0.92)]">
@@ -35,6 +35,12 @@ export function AdminNav() {
                 className={`flex min-h-[44px] shrink-0 items-center whitespace-nowrap rounded-[5px] px-2.5 text-xs font-medium transition ${active ? "bg-white/10 text-white" : "text-[rgba(245,240,232,0.6)] hover:bg-white/10 hover:text-[rgba(245,240,232,0.92)]"}`}
               >
                 {item.label}
+                {item.href === "/admin/bai-viet" && pendingReports > 0 && (
+                  <span className="ml-1.5 rounded-full bg-[#E04545] px-1.5 text-[10px] font-bold leading-4 text-white">
+                    {pendingReports}
+                    <span className="sr-only"> báo cáo đang chờ</span>
+                  </span>
+                )}
               </Link>
             );
           })}

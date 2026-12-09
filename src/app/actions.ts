@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { POST_MAX, POST_MIN, POST_OFF_MESSAGE, postErrorMessage } from "@/lib/community";
+import { isReportReason, POST_MAX, POST_MIN, POST_OFF_MESSAGE, postErrorMessage, REPORT_NOTE_MAX, reportErrorMessage } from "@/lib/community";
 import { canPostContent, CONTENT_OFF_MESSAGE, SELF_LIKE_MESSAGE } from "@/lib/content";
 import { nameFormatError, nameSaveError, normalizeName } from "@/lib/display-name";
 import { hasSupabase } from "@/lib/env";
@@ -278,6 +278,26 @@ export async function updateMyPost(postId: string, body: string, spoiler: boolea
   // 0 dòng: bài đang bị ẩn hoặc không còn.
   if (!data?.length) return POST_NOT_SAVED;
   revalidatePath("/cong-dong");
+  return { ok: true };
+}
+
+/** Báo cáo bài của người khác (không phụ thuộc công tắc nội dung). Một người một bài một lần, tối đa 10 báo cáo mỗi giờ: do database ép. */
+export async function reportPost(postId: string, reason: string, note: string): Promise<ActionState> {
+  if (!hasSupabase) return NOT_READY;
+  if (!isUuid(postId)) return { error: "Không tìm thấy bài." };
+  if (!isReportReason(reason)) return { error: "Hãy chọn lý do báo cáo." };
+  const text = String(note ?? "").trim();
+  if (text.length > REPORT_NOTE_MAX) return { error: `Ghi chú tối đa ${REPORT_NOTE_MAX} ký tự.` };
+  const db = await sessionClient();
+  const { data } = await db.auth.getUser();
+  if (!data.user) return SIGN_IN;
+  const { error } = await db.from("post_reports").insert({ post_id: postId, reporter_id: data.user.id, reason, note: text || null });
+  if (error) {
+    // Đã báo cáo từ trước: coi như xong.
+    if (error.code === "23505") return { ok: true };
+    console.error("reportPost", error.code, error.message);
+    return { error: reportErrorMessage(error) };
+  }
   return { ok: true };
 }
 

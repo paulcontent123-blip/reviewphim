@@ -36,7 +36,7 @@ const name = (uid: string, value: string) => db.query("update profiles set displ
 beforeAll(async () => {
   db = new PGlite();
   await db.exec(SUPABASE_STUB);
-  for (const f of ["0001_techspec", "0002_phase1", "0003_review_moderation", "0004_content_switch", "0005_display_name", "0006_premium", "0007_admin", "0008_no_self_like", "0009_review_feed_backdrop", "0010_watchlist", "0011_admin_dashboard", "0012_news", "0013_admin_settings_stats", "0014_community", "0015_edit_posts"]) {
+  for (const f of ["0001_techspec", "0002_phase1", "0003_review_moderation", "0004_content_switch", "0005_display_name", "0006_premium", "0007_admin", "0008_no_self_like", "0009_review_feed_backdrop", "0010_watchlist", "0011_admin_dashboard", "0012_news", "0013_admin_settings_stats", "0014_community", "0015_edit_posts", "0016_post_reports"]) {
     await db.exec(readFileSync(`supabase/migrations/${f}.sql`, "utf8"));
   }
   await db.query("insert into auth.users values ($1), ($2)", [A, B]);
@@ -1437,6 +1437,120 @@ describe("cộng đồng (T40)", () => {
       for (let i = 0; i < 5; i++) ids.push(((await post(CB, `Bài số ${i} để sửa`)) as { id: string }[])[0].id);
       await expect(post(CB, "Bài thứ sáu")).rejects.toThrow(/post_rate_limit/);
       expect(await edit(CB, ids[0], "body = $1", ["Sửa được dù đã đủ 5 bài"])).toHaveLength(1);
+    });
+  });
+
+  describe("báo cáo bài (T51)", () => {
+    const report = (uid: string, postId: string, reason = "spam", note: string | null = null, as_: string = uid) =>
+      user(uid, "insert into post_reports (post_id, reporter_id, reason, note) values ($1, $2, $3, $4) returning status, reason", [postId, as_, reason, note]);
+    const seed = async (uid: string, body: string) => ((await db.query<{ id: string }>("insert into posts (author_id, body) values ($1, $2) returning id", [uid, body])).rows[0].id);
+
+    it("báo cáo được; người báo cáo chỉ thấy báo cáo của mình; khách không đọc được", async () => {
+      const [p] = (await post(CA, "Bài bị báo cáo")) as { id: string }[];
+      expect(await report(CB, p.id, "spam", "quảng cáo")).toEqual([{ status: "open", reason: "spam" }]);
+      expect(await user(CB, "select reason from post_reports")).toEqual([{ reason: "spam" }]);
+      expect(await user(CA, "select reason from post_reports")).toHaveLength(0);
+      expect(await user(CADMIN, "select reason from post_reports")).toHaveLength(0);
+      await expect(anon("select * from post_reports")).rejects.toThrow(/permission denied/);
+      await expect(anon("insert into post_reports (post_id, reporter_id, reason) values ($1, $2, 'spam')", [p.id, CB])).rejects.toThrow(/permission denied/);
+    });
+
+    it("mỗi người một bài một lần; người khác báo cáo cùng bài được", async () => {
+      const [p] = (await post(CA, "Bài cho nhiều người báo cáo")) as { id: string }[];
+      await report(CB, p.id);
+      await expect(report(CB, p.id, "harass")).rejects.toThrow(/duplicate key/);
+      await report(CADMIN, p.id, "other");
+    });
+
+    it("không báo cáo bài của chính mình; không mạo danh người báo cáo", async () => {
+      const [p] = (await post(CA, "Bài của A")) as { id: string }[];
+      await expect(report(CA, p.id)).rejects.toThrow(/report_own_post/);
+      await expect(report(CB, p.id, "spam", null, CADMIN)).rejects.toThrow(/row-level security/);
+    });
+
+    it("bài đang ẩn hoặc không có thì không báo cáo được", async () => {
+      const [p] = (await post(CA, "Bài sẽ bị ẩn")) as { id: string }[];
+      await user(CADMIN, "select set_post_status($1, 'hidden')", [p.id]);
+      await expect(report(CB, p.id)).rejects.toThrow(/report_post_unavailable/);
+      await expect(report(CB, "00000000-0000-4000-8000-000000000998")).rejects.toThrow(/report_post_unavailable|foreign key/);
+    });
+
+    it("lý do phải thuộc danh sách, ghi chú tối đa 300 ký tự, người dùng không tự đặt trạng thái", async () => {
+      const [p] = (await post(CA, "Bài thử ràng buộc")) as { id: string }[];
+      await expect(report(CB, p.id, "khac-la")).rejects.toThrow(/check/);
+      await expect(report(CB, p.id, "spam", "x".repeat(301))).rejects.toThrow(/check/);
+      await expect(user(CB, "insert into post_reports (post_id, reporter_id, reason, status) values ($1, $2, 'spam', 'resolved')", [p.id, CB])).rejects.toThrow(/permission denied/);
+      await report(CB, p.id, "spam", "x".repeat(300));
+    });
+
+    it("tối đa 10 báo cáo mỗi giờ mỗi người", async () => {
+      const ids: string[] = [];
+      for (let i = 0; i < 11; i++) ids.push(await seed(CA, `Bài số ${i} để báo cáo`));
+      for (let i = 0; i < 10; i++) await report(CB, ids[i]);
+      await expect(report(CB, ids[10])).rejects.toThrow(/report_rate_limit/);
+      await report(CADMIN, ids[10]); // người khác vẫn báo cáo được
+    });
+
+    it("công tắc nội dung tắt vẫn báo cáo được", async () => {
+      const [p] = (await post(CA, "Bài khi công tắc tắt")) as { id: string }[];
+      await db.query("update site_settings set ugc_enabled = false");
+      await report(CB, p.id);
+    });
+
+    it("quản trị thấy số báo cáo, lý do, ghi chú; không thấy người báo cáo; người thường và khách bị từ chối", async () => {
+      const [p] = (await post(CA, "Bài bị nhiều báo cáo")) as { id: string }[];
+      await report(CB, p.id, "spam", "quảng cáo bán hàng");
+      await report(CADMIN, p.id, "spam");
+      const rows = (await user(CADMIN, "select * from admin_reported_posts()")) as Record<string, unknown>[];
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toMatchObject({ id: p.id, body: "Bài bị nhiều báo cáo", report_count: 2, reasons: { spam: 2 }, notes: ["quảng cáo bán hàng"] });
+      expect(Object.keys(rows[0]).some((k) => /reporter|email/.test(k))).toBe(false);
+      expect(await user(CADMIN, "select admin_pending_reports() as n")).toEqual([{ n: 1 }]);
+      for (const q of ["select * from admin_reported_posts()", "select admin_pending_reports()", "select resolve_post_reports($1, 'hide')"]) {
+        await expect(user(CB, q, q.includes("$1") ? [p.id] : [])).rejects.toThrow(/admin_only/);
+        await expect(anon(q, q.includes("$1") ? [p.id] : [])).rejects.toThrow(/permission denied/);
+      }
+    });
+
+    it("quản trị ẩn bài: bài ẩn, báo cáo đã xử lý, hết khỏi danh sách chờ", async () => {
+      const [p] = (await post(CA, "Bài sẽ bị ẩn qua báo cáo")) as { id: string }[];
+      await report(CB, p.id);
+      await user(CADMIN, "select resolve_post_reports($1, 'hide')", [p.id]);
+      expect(await anon("select id from posts where id = $1", [p.id])).toHaveLength(0);
+      expect(await user(CADMIN, "select * from admin_reported_posts()")).toHaveLength(0);
+      expect(await db.query("select status from post_reports where post_id = $1", [p.id]).then((r) => r.rows)).toEqual([{ status: "resolved" }]);
+      expect(await user(CADMIN, "select admin_pending_reports() as n")).toEqual([{ n: 0 }]);
+    });
+
+    it("quản trị bỏ qua: bài vẫn hiện, báo cáo đã bỏ qua; báo cáo mới của người khác tính lại từ đầu", async () => {
+      const [p] = (await post(CA, "Bài được bỏ qua báo cáo")) as { id: string }[];
+      await report(CB, p.id);
+      await user(CADMIN, "select resolve_post_reports($1, 'dismiss')", [p.id]);
+      expect(await anon("select id from posts where id = $1", [p.id])).toHaveLength(1);
+      expect(await db.query("select status from post_reports where post_id = $1", [p.id]).then((r) => r.rows)).toEqual([{ status: "dismissed" }]);
+      expect(await user(CADMIN, "select * from admin_reported_posts()")).toHaveLength(0);
+      await expect(report(CB, p.id)).rejects.toThrow(/duplicate key/);
+      await report(CADMIN, p.id);
+      const rows = (await user(CADMIN, "select report_count from admin_reported_posts()")) as { report_count: number }[];
+      expect(rows).toEqual([{ report_count: 1 }]);
+    });
+
+    it("hàm xử lý: hành động lạ và bài không có bị từ chối", async () => {
+      const [p] = (await post(CA, "Bài thử hành động")) as { id: string }[];
+      await expect(user(CADMIN, "select resolve_post_reports($1, 'xoa')", [p.id])).rejects.toThrow(/invalid_action/);
+      await expect(user(CADMIN, "select resolve_post_reports('00000000-0000-4000-8000-000000000997', 'hide')")).rejects.toThrow(/post_not_found/);
+      await expect(user(CADMIN, "select resolve_post_reports('00000000-0000-4000-8000-000000000997', 'dismiss')")).rejects.toThrow(/post_not_found/);
+    });
+
+    it("nút Ẩn bài thường cũng đóng báo cáo; xóa bài thì xóa báo cáo theo", async () => {
+      const [p] = (await post(CA, "Bài ẩn bằng nút thường")) as { id: string }[];
+      await report(CB, p.id);
+      await user(CADMIN, "select set_post_status($1, 'hidden')", [p.id]);
+      expect(await db.query("select status from post_reports where post_id = $1", [p.id]).then((r) => r.rows)).toEqual([{ status: "resolved" }]);
+      const [q] = (await post(CA, "Bài sẽ bị xóa")) as { id: string }[];
+      await report(CB, q.id);
+      await user(CA, "delete from posts where id = $1", [q.id]);
+      expect(await db.query("select 1 from post_reports where post_id = $1", [q.id]).then((r) => r.rows)).toHaveLength(0);
     });
   });
 });

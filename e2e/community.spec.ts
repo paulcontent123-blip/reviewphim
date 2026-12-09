@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { communityUser, hidePost, rows, seedPost, testData } from "./data";
+import { communityUser, hidePost, rows, seedPost, seedReport, testData } from "./data";
 import { signIn } from "./session";
 
 const article = (page: Page, name: string) => page.getByRole("article", { name: `Bài của ${name}` });
@@ -127,6 +127,81 @@ test("chủ bài sửa bài: nội dung, Spoiler, hashtag mới, nhãn đã ch�
   const hidden = page.getByRole("region", { name: "Bài của bạn đang bị ẩn" });
   await expect(hidden).toContainText("Đang bị ẩn");
   await expect(hidden.getByRole("button", { name: "Sửa" })).toHaveCount(0);
+});
+
+test("báo cáo bài: chọn lý do, gửi, thành Đã báo cáo; chủ bài không có nút; khách đi đăng nhập", async ({ page }) => {
+  const { runId } = testData();
+  const author = await communityUser(runId, "cd7", `E2E CD7 ${runId}`);
+  const reporter = await communityUser(runId, "cd8", `E2E CD8 ${runId}`);
+  const tag = `bc${runId}`;
+  await seedPost(author.id, `Bài sẽ bị báo cáo #${tag}`);
+
+  // Khách bấm Báo cáo thì đi đăng nhập.
+  await page.goto(`/cong-dong?tag=${tag}`);
+  await article(page, author.name).getByRole("link", { name: "Báo cáo" }).click();
+  await expect(page).toHaveURL(/\/dang-nhap\?next=%2Fcong-dong$/);
+
+  await signIn(page, reporter, `/cong-dong?tag=${tag}`);
+  const post = article(page, author.name);
+  await post.getByRole("button", { name: "Báo cáo" }).click();
+  const form = post.getByRole("form", { name: "Báo cáo bài" });
+  // Chưa chọn lý do thì báo lỗi và không gửi.
+  await form.getByRole("button", { name: "Gửi báo cáo" }).click();
+  await expect(form.getByRole("alert")).toContainText("chọn lý do");
+  await form.getByLabel("Spam hoặc quảng cáo").check();
+  await form.getByLabel("Ghi chú (không bắt buộc)").fill("Quảng cáo thử");
+  await form.getByRole("button", { name: "Gửi báo cáo" }).click();
+  await expect(post.getByText("Đã báo cáo")).toBeVisible();
+  await expect(post.getByRole("button", { name: "Báo cáo" })).toHaveCount(0);
+  expect(await rows<{ reason: string; note: string; status: string }>(`post_reports?select=reason,note,status&reporter_id=eq.${reporter.id}`)).toEqual([{ reason: "spam", note: "Quảng cáo thử", status: "open" }]);
+  // Tải lại vẫn là Đã báo cáo.
+  await page.reload();
+  await expect(article(page, author.name).getByText("Đã báo cáo")).toBeVisible();
+
+  // Chủ bài không thấy nút Báo cáo ở bài của mình.
+  await page.context().clearCookies();
+  await signIn(page, author, `/cong-dong?tag=${tag}`);
+  await expect(article(page, author.name)).toBeVisible();
+  await expect(article(page, author.name).getByRole("button", { name: "Báo cáo" })).toHaveCount(0);
+});
+
+test("quản trị xử lý báo cáo: thấy số lượng, lý do, ghi chú nhưng không thấy người báo cáo; bỏ qua thì bài còn, ẩn thì bài mất", async ({ page }) => {
+  const { runId, admin } = testData();
+  const author = await communityUser(runId, "cd9", `E2E CD9 ${runId}`);
+  const reporter = await communityUser(runId, "cd8", `E2E CD8 ${runId}`).catch(async () => ({ id: (await rows<{ id: string }>(`profiles?select=id&display_name=eq.E2E CD8 ${runId}`))[0].id, name: `E2E CD8 ${runId}` }));
+  const tag = `qt${runId}`;
+  const keep = await seedPost(author.id, `Bài được bỏ qua #${tag}`);
+  const drop = await seedPost(author.id, `Bài sẽ bị ẩn #${tag}`);
+  await seedReport(keep, reporter.id, "spam", "Quảng cáo thử");
+  await seedReport(drop, reporter.id, "harass", "Xúc phạm thử");
+  const row = (body: string) => page.getByRole("article", { name: `Bài của ${author.name}` }).filter({ hasText: body });
+
+  await signIn(page, admin, "/admin/bai-viet?trang-thai=bao-cao");
+  await expect(page.getByRole("navigation", { name: "Quản trị" }).getByText(/báo cáo đang chờ/)).toBeAttached();
+  await expect(row("Bài được bỏ qua")).toContainText("1 báo cáo chờ xử lý");
+  await expect(row("Bài được bỏ qua")).toContainText("Spam hoặc quảng cáo: 1");
+  await expect(row("Bài được bỏ qua")).toContainText("Quảng cáo thử");
+  // Quản trị không thấy ai đã báo cáo.
+  await expect(page.locator("body")).not.toContainText(`E2E CD8 ${runId}`);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+
+  await row("Bài được bỏ qua").getByRole("button", { name: "Bỏ qua báo cáo" }).click();
+  await expect(row("Bài được bỏ qua")).toHaveCount(0);
+  await row("Bài sẽ bị ẩn").getByRole("button", { name: "Ẩn bài" }).click();
+  await expect(row("Bài sẽ bị ẩn")).toHaveCount(0);
+
+  const statuses = await rows<{ post_id: string; status: string }>(`post_reports?select=post_id,status&reporter_id=eq.${reporter.id}`);
+  expect(statuses.find((s) => s.post_id === keep)?.status).toBe("dismissed");
+  expect(statuses.find((s) => s.post_id === drop)?.status).toBe("resolved");
+
+  const guest = await guestPage(page);
+  try {
+    await guest.page.goto(`/cong-dong?tag=${tag}`);
+    await expect(guest.page.getByText("Bài được bỏ qua")).toBeVisible();
+    await expect(guest.page.getByText("Bài sẽ bị ẩn")).toHaveCount(0);
+  } finally {
+    await guest.close();
+  }
 });
 
 test("bài bị từ chối: có liên kết, quá 5 bài mỗi giờ; ô nhập vẫn giữ nội dung", async ({ page }) => {

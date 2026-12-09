@@ -168,6 +168,33 @@ export async function adminPosts(status: AdminPost["status"], page: number) {
   return { posts: rows.slice(0, REVIEW_PAGE_SIZE), hasNext: rows.length > REVIEW_PAGE_SIZE };
 }
 
+export interface ReportedPost {
+  id: string;
+  body: string;
+  spoiler: boolean;
+  likes: number;
+  created_at: string;
+  author_name: string;
+  film_title: string | null;
+  report_count: number;
+  reasons: Record<string, number>;
+  notes: string[];
+}
+
+export async function adminReportedPosts(page: number) {
+  const rows = unwrap<ReportedPost[]>(
+    await (await sessionClient()).rpc("admin_reported_posts", { page_size: REVIEW_PAGE_SIZE + 1, page_offset: page * REVIEW_PAGE_SIZE }),
+  ).map((r) => ({ ...r, report_count: Number(r.report_count) }));
+  return { posts: rows.slice(0, REVIEW_PAGE_SIZE), hasNext: rows.length > REVIEW_PAGE_SIZE };
+}
+
+/** Số bài đang có báo cáo chờ xử lý, cho thanh quản trị. Lỗi hoặc chưa chạy migration 0016 thì coi như 0 để không làm hỏng trang. */
+export async function pendingReportCount(): Promise<number> {
+  if (!hasSupabase) return 0;
+  const { data, error } = await (await sessionClient()).rpc("admin_pending_reports");
+  return error ? 0 : Number(data ?? 0);
+}
+
 export async function adminSettings(): Promise<SiteSettings> {
   const rows = unwrap<{ ugc_enabled: boolean; premium_enabled: boolean; guest_free_reviews: number; member_free_reviews: number }[]>(
     await (await sessionClient()).rpc("admin_settings"),
