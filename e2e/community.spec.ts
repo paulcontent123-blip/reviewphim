@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { communityUser, rows, seedPost, testData } from "./data";
+import { communityUser, hidePost, rows, seedPost, testData } from "./data";
 import { signIn } from "./session";
 
 const article = (page: Page, name: string) => page.getByRole("article", { name: `Bài của ${name}` });
@@ -82,6 +82,51 @@ test("người đã có tên: đăng bài kèm phim, spoiler, hashtag; lọc the
   await mine.getByRole("button", { name: "Xóa" }).click();
   await expect(mine).toHaveCount(0);
   expect(await rows(`posts?select=id&author_id=eq.${user.id}`)).toHaveLength(0);
+});
+
+test("chủ bài sửa bài: nội dung, Spoiler, hashtag mới, nhãn đã chỉnh sửa; luật vẫn áp; bài bị ẩn không có nút Sửa", async ({ page }) => {
+  const { runId } = testData();
+  const user = await communityUser(runId, "cd6", `E2E CD6 ${runId}`);
+  const tag = `goc${runId}`;
+  const moi = `moi${runId}`;
+  await seedPost(user.id, `Bài gốc #${tag}`);
+  await signIn(page, user, `/cong-dong?tag=${tag}`);
+  const mine = article(page, user.name);
+  await expect(mine).toBeVisible();
+  await expect(mine).not.toContainText("đã chỉnh sửa");
+
+  // Hủy thì giữ nguyên.
+  await mine.getByRole("button", { name: "Sửa" }).click();
+  const form = mine.getByRole("form", { name: "Sửa bài" });
+  await form.getByLabel("Nội dung bài đăng").fill("Nội dung nháp rồi hủy");
+  await form.getByRole("button", { name: "Hủy" }).click();
+  await expect(mine).toContainText("Bài gốc");
+
+  // Chèn liên kết bị từ chối, ô sửa vẫn mở và giữ nội dung.
+  await mine.getByRole("button", { name: "Sửa" }).click();
+  await form.getByLabel("Nội dung bài đăng").fill("Xem ở http://example.com nhé");
+  await form.getByRole("button", { name: "Lưu" }).click();
+  await expect(form.getByRole("alert")).toContainText("liên kết");
+  await expect(form.getByLabel("Nội dung bài đăng")).toHaveValue("Xem ở http://example.com nhé");
+
+  // Sửa hợp lệ: đổi nội dung, hashtag, bật Spoiler.
+  await form.getByLabel("Nội dung bài đăng").fill(`Bài đã sửa #${tag} #${moi}`);
+  await form.locator("label", { hasText: "Spoiler" }).click();
+  await form.getByRole("button", { name: "Lưu" }).click();
+  await expect(mine.getByRole("form", { name: "Sửa bài" })).toHaveCount(0);
+  await expect(mine).toContainText("đã chỉnh sửa");
+  await expect(mine.getByText("Bài viết tiết lộ nội dung phim")).toBeVisible();
+  expect(await rows<{ body: string; spoiler: boolean; hashtags: string[]; edited_at: string | null }>(`posts?select=body,spoiler,hashtags,edited_at&author_id=eq.${user.id}`)).toMatchObject([
+    { body: `Bài đã sửa #${tag} #${moi}`, spoiler: true, hashtags: [tag, moi] },
+  ]);
+
+  // Bài bị quản trị ẩn: chủ bài thấy kèm nhãn nhưng không có nút Sửa.
+  const hiddenId = await seedPost(user.id, `Bài sẽ bị ẩn #${tag}`);
+  await hidePost(hiddenId);
+  await page.goto(`/cong-dong?tag=${tag}`);
+  const hidden = page.getByRole("region", { name: "Bài của bạn đang bị ẩn" });
+  await expect(hidden).toContainText("Đang bị ẩn");
+  await expect(hidden.getByRole("button", { name: "Sửa" })).toHaveCount(0);
 });
 
 test("bài bị từ chối: có liên kết, quá 5 bài mỗi giờ; ô nhập vẫn giữ nội dung", async ({ page }) => {

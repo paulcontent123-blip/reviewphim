@@ -144,6 +144,11 @@ export async function seedPost(authorId: string, body: string): Promise<string> 
   return row.id;
 }
 
+/** Ẩn bài đăng như quản trị (để thử bài bị ẩn không sửa được). */
+export async function hidePost(id: string): Promise<void> {
+  await call("PATCH", `/rest/v1/posts?id=eq.${id}&select=id`, { status: "hidden" });
+}
+
 async function createAdmin(runId: string) {
   const email = `e2e-${runId}-admin@example.com`;
   const password = randomUUID();

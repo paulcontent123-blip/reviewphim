@@ -36,7 +36,7 @@ const name = (uid: string, value: string) => db.query("update profiles set displ
 beforeAll(async () => {
   db = new PGlite();
   await db.exec(SUPABASE_STUB);
-  for (const f of ["0001_techspec", "0002_phase1", "0003_review_moderation", "0004_content_switch", "0005_display_name", "0006_premium", "0007_admin", "0008_no_self_like", "0009_review_feed_backdrop", "0010_watchlist", "0011_admin_dashboard", "0012_news", "0013_admin_settings_stats", "0014_community"]) {
+  for (const f of ["0001_techspec", "0002_phase1", "0003_review_moderation", "0004_content_switch", "0005_display_name", "0006_premium", "0007_admin", "0008_no_self_like", "0009_review_feed_backdrop", "0010_watchlist", "0011_admin_dashboard", "0012_news", "0013_admin_settings_stats", "0014_community", "0015_edit_posts"]) {
     await db.exec(readFileSync(`supabase/migrations/${f}.sql`, "utf8"));
   }
   await db.query("insert into auth.users values ($1), ($2)", [A, B]);
@@ -1310,7 +1310,7 @@ describe("cộng đồng (T40)", () => {
     const [p] = (await post(CA, "Bài để xóa")) as { id: string }[];
     expect(await user(CB, "delete from posts where id = $1 returning id", [p.id])).toHaveLength(0);
     await expect(anon("delete from posts where id = $1", [p.id])).rejects.toThrow(/permission denied/);
-    await expect(user(CA, "update posts set body = 'sửa lại' where id = $1", [p.id])).rejects.toThrow(/permission denied/);
+    await expect(user(CA, "update posts set likes = 99 where id = $1", [p.id])).rejects.toThrow(/permission denied/);
     expect(await user(CA, "delete from posts where id = $1 returning id", [p.id])).toHaveLength(1);
   });
 
@@ -1373,5 +1373,70 @@ describe("cộng đồng (T40)", () => {
     await expect(anon("select * from admin_posts('published')")).rejects.toThrow(/permission denied/);
     await expect(user(CADMIN, "select set_post_status($1, 'xoa')", [p.id])).rejects.toThrow(/check/);
     await expect(user(CADMIN, "select set_post_status('00000000-0000-4000-8000-000000000999', 'hidden')")).rejects.toThrow(/post_not_found/);
+  });
+
+  describe("sửa bài (T50)", () => {
+    const edit = (uid: string, id: string, set: string, p: unknown[] = []) =>
+      user(uid, `update posts set ${set} where id = $${p.length + 1} returning body, spoiler, hashtags, likes, status, edited_at, film_id`, [...p, id]);
+
+    it("chủ bài sửa được nội dung và Spoiler: hashtag tính lại, ghi thời điểm sửa, giữ lượt thích, phim, trạng thái", async () => {
+      const [p] = (await post(CA, "Bài gốc #cu", film)) as { id: string }[];
+      await user(CB, "insert into post_likes (user_id, post_id) values ($1, $2)", [CB, p.id]);
+      const [row] = (await edit(CA, p.id, "body = $1, spoiler = true", ["Bài đã sửa #moi #Cu"])) as { edited_at: unknown }[];
+      expect(row).toMatchObject({ body: "Bài đã sửa #moi #Cu", spoiler: true, hashtags: ["moi", "cu"], likes: 1, status: "published", film_id: film });
+      expect(row.edited_at).not.toBeNull();
+      expect(await anon("select edited_at is not null as edited, hashtags from post_feed where id = $1", [p.id])).toEqual([{ edited: true, hashtags: ["moi", "cu"] }]);
+    });
+
+    it("không đổi gì thì không đánh dấu đã sửa; bài chưa sửa thì edited_at trống", async () => {
+      const [p] = (await post(CA, "Bài giữ nguyên")) as { id: string }[];
+      expect(await anon("select edited_at from post_feed where id = $1", [p.id])).toEqual([{ edited_at: null }]);
+      const [row] = (await edit(CA, p.id, "body = $1, spoiler = false", ["Bài giữ nguyên"])) as { edited_at: unknown }[];
+      expect(row.edited_at).toBeNull();
+    });
+
+    it("người khác và khách không sửa được", async () => {
+      const [p] = (await post(CA, "Bài của A")) as { id: string }[];
+      expect(await edit(CB, p.id, "body = $1", ["B sửa bài của A"])).toHaveLength(0);
+      await expect(anon("update posts set body = 'khách sửa' where id = $1", [p.id])).rejects.toThrow(/permission denied/);
+      expect(await anon("select body from posts where id = $1", [p.id])).toEqual([{ body: "Bài của A" }]);
+    });
+
+    it("chỉ hai cột body và spoiler ghi được", async () => {
+      const [p] = (await post(CA, "Bài khóa cột")) as { id: string }[];
+      for (const set of ["film_id = null", "likes = 5", "status = 'hidden'", "hashtags = '{x}'", "edited_at = now()", `author_id = '${CB}'`, "created_at = now()"]) {
+        await expect(edit(CA, p.id, set), set).rejects.toThrow(/permission denied/);
+      }
+    });
+
+    it("bài bị ẩn không sửa được; hiện lại thì sửa được", async () => {
+      const [p] = (await post(CA, "Bài sẽ bị ẩn rồi sửa")) as { id: string }[];
+      await user(CADMIN, "select set_post_status($1, 'hidden')", [p.id]);
+      expect(await edit(CA, p.id, "body = $1", ["Sửa khi đang ẩn"])).toHaveLength(0);
+      expect(await user(CA, "select edited_at from post_feed where id = $1", [p.id])).toEqual([{ edited_at: null }]);
+      await user(CADMIN, "select set_post_status($1, 'published')", [p.id]);
+      expect(await edit(CA, p.id, "body = $1", ["Sửa sau khi hiện lại"])).toHaveLength(1);
+    });
+
+    it("áp lại luật: cấm liên kết, độ dài 3 đến 1000", async () => {
+      const [p] = (await post(CA, "Bài để thử luật")) as { id: string }[];
+      for (const t of ["xem http://a.com", "vào www.abc.vn"]) await expect(edit(CA, p.id, "body = $1", [t])).rejects.toThrow(/post_no_links/);
+      await expect(edit(CA, p.id, "body = $1", ["ab"])).rejects.toThrow(/check/);
+      await expect(edit(CA, p.id, "body = $1", ["x".repeat(1001)])).rejects.toThrow(/check/);
+      expect(await anon("select body from posts where id = $1", [p.id])).toEqual([{ body: "Bài để thử luật" }]);
+    });
+
+    it("công tắc nội dung tắt thì không sửa được", async () => {
+      const [p] = (await post(CA, "Bài khi công tắc bật")) as { id: string }[];
+      await db.query("update site_settings set ugc_enabled = false");
+      await expect(edit(CA, p.id, "body = $1", ["Sửa khi tắt"])).rejects.toThrow(/row-level security/);
+    });
+
+    it("sửa không tính vào giới hạn 5 bài mỗi giờ", async () => {
+      const ids: string[] = [];
+      for (let i = 0; i < 5; i++) ids.push(((await post(CB, `Bài số ${i} để sửa`)) as { id: string }[])[0].id);
+      await expect(post(CB, "Bài thứ sáu")).rejects.toThrow(/post_rate_limit/);
+      expect(await edit(CB, ids[0], "body = $1", ["Sửa được dù đã đủ 5 bài"])).toHaveLength(1);
+    });
   });
 });

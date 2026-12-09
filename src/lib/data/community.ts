@@ -17,6 +17,8 @@ export interface Post {
   film_slug: string | null;
   film_title: string | null;
   film_year?: number | null;
+  /** Có khi chủ bài đã sửa nội dung hoặc Spoiler (migration 0015). */
+  edited_at?: string | null;
 }
 
 export interface TagCount {
@@ -33,7 +35,7 @@ export interface FilmOption {
   title: string;
 }
 
-const COLUMNS = "id,body,spoiler,hashtags,likes,created_at,author_id,author_name,author_role,film_slug,film_title";
+const COLUMNS = "id,body,spoiler,hashtags,likes,created_at,author_id,author_name,author_role,film_slug,film_title,edited_at";
 
 type DbError = { code?: string; message: string } | null;
 

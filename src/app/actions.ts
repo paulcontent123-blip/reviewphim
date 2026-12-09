@@ -237,6 +237,7 @@ export async function setDisplayNameForm(_prev: ActionState, form: FormData): Pr
   return res;
 }
 
+const POST_NOT_SAVED: ActionState = { error: "Không sửa được: bài đang bị ẩn hoặc không còn. Hãy tải lại trang." };
 const POST_NOT_DELETED: ActionState = { error: "Không xóa được bài này. Hãy tải lại trang." };
 
 /** Đăng bài ở trang Cộng đồng. Hashtag, giới hạn đăng và cấm liên kết do database ép; ở đây chỉ báo lỗi dễ hiểu. */
@@ -255,6 +256,27 @@ export async function createPost(_prev: ActionState, form: FormData): Promise<Ac
     console.error("createPost", error.message);
     return { error: postErrorMessage(error.message) };
   }
+  revalidatePath("/cong-dong");
+  return { ok: true };
+}
+
+/** Sửa nội dung và Spoiler của bài mình. Database chỉ cho sửa bài đang hiển thị và áp lại luật đăng bài (cấm liên kết, độ dài, công tắc). */
+export async function updateMyPost(postId: string, body: string, spoiler: boolean): Promise<ActionState> {
+  if (!hasSupabase) return NOT_READY;
+  if (!isUuid(postId)) return POST_NOT_SAVED;
+  const text = String(body ?? "").trim();
+  if (text.length < POST_MIN || text.length > POST_MAX) return { error: `Bài đăng dài từ ${POST_MIN} đến ${POST_MAX} ký tự.` };
+  const db = await sessionClient();
+  const { data: auth } = await db.auth.getUser();
+  if (!auth.user) return SIGN_IN;
+  if (!(await canPostContent(db))) return { error: POST_OFF_MESSAGE };
+  const { data, error } = await db.from("posts").update({ body: text, spoiler: Boolean(spoiler) }).eq("id", postId).eq("author_id", auth.user.id).select("id");
+  if (error) {
+    console.error("updateMyPost", error.message);
+    return { error: postErrorMessage(error.message) };
+  }
+  // 0 dòng: bài đang bị ẩn hoặc không còn.
+  if (!data?.length) return POST_NOT_SAVED;
   revalidatePath("/cong-dong");
   return { ok: true };
 }

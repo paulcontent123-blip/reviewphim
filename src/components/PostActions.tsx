@@ -14,7 +14,7 @@ import { useCanPost } from "./useCanPost";
 const ACT = "inline-flex min-h-[44px] items-center gap-1 px-2 text-[11.5px] text-fg3 transition-colors hover:text-goldtext disabled:opacity-50";
 
 /** Thích, chia sẻ, xóa bài của mình. Trạng thái "đã thích" đọc theo phiên người dùng nên bài vẫn lưu cache được. */
-export function PostActions({ postId, authorId, likes, createdAt, hideShare }: { postId: string; authorId: string; likes: number; createdAt: string; hideShare?: boolean }) {
+export function PostActions({ postId, authorId, likes, createdAt, hideShare, onEdit }: { postId: string; authorId: string; likes: number; createdAt: string; hideShare?: boolean; onEdit?: () => void }) {
   const user = useAuth((s) => s.user);
   const canPost = useCanPost();
   const [pending, start] = useTransition();
@@ -59,9 +59,16 @@ export function PostActions({ postId, authorId, likes, createdAt, hideShare }: {
         )}
         {!hideShare && <ShareButton title="Bài trên Cộng đồng ReviewPhim" path={sharePath} className={ACT} statusClass="text-fg3" label="↗ Chia sẻ" />}
         {mine && (
-          <button type="button" className={`${ACT} ml-auto text-crimson`} disabled={pending} onClick={remove}>
-            Xóa
-          </button>
+          <div className="ml-auto flex items-center">
+            {onEdit && (
+              <button type="button" className={ACT} disabled={pending} onClick={onEdit}>
+                Sửa
+              </button>
+            )}
+            <button type="button" className={`${ACT} text-crimson`} disabled={pending} onClick={remove}>
+              Xóa
+            </button>
+          </div>
         )}
       </div>
       {!liked && canPost === false && <p className="mt-1 text-xs text-fg3">{POST_OFF_MESSAGE}</p>}
