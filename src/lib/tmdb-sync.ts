@@ -27,7 +27,8 @@ async function clearStale(db: SupabaseClient, targets: TmdbListItem[]): Promise<
   return stale.length;
 }
 
-async function syncOne(db: SupabaseClient, item: TmdbListItem): Promise<"inserted" | "updated"> {
+/** Thêm hoặc cập nhật một phim theo mã TMDB; giữ các cột đã khóa. */
+export async function syncOne(db: SupabaseClient, item: TmdbListItem): Promise<"inserted" | "updated"> {
   const detail = await getDetail(item.type, item.id);
   const film = toFilm(item.type, detail, item.status);
   if (!film.title) throw new Error("không có tên phim");

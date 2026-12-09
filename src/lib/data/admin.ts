@@ -1,5 +1,6 @@
 import "server-only";
 import { notFound, redirect } from "next/navigation";
+import type { DailyStat, SiteSettings, TopFilm } from "@/lib/admin-report";
 import { hasSupabase } from "@/lib/env";
 import { currentUser, sessionClient } from "@/lib/supabase/server";
 import { unaccent } from "@/lib/text";
@@ -145,4 +146,18 @@ export async function adminReviews(status: AdminReview["status"], page: number) 
     }),
   );
   return { reviews: rows.slice(0, REVIEW_PAGE_SIZE), hasNext: rows.length > REVIEW_PAGE_SIZE };
+}
+
+export async function adminSettings(): Promise<SiteSettings> {
+  const rows = unwrap<{ ugc_enabled: boolean; premium_enabled: boolean; guest_free_reviews: number; member_free_reviews: number }[]>(
+    await (await sessionClient()).rpc("admin_settings"),
+  );
+  const s = rows[0];
+  return { ugc: s.ugc_enabled, premium: s.premium_enabled, guest: s.guest_free_reviews, member: s.member_free_reviews };
+}
+
+export async function adminReport(days: number): Promise<{ daily: DailyStat[]; films: TopFilm[] }> {
+  const db = await sessionClient();
+  const [daily, films] = await Promise.all([db.rpc("admin_daily_stats", { days }), db.rpc("admin_top_clicked_films", { days, lim: 10 })]);
+  return { daily: unwrap<DailyStat[]>(daily), films: unwrap<TopFilm[]>(films) };
 }

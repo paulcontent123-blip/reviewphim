@@ -36,7 +36,7 @@ const name = (uid: string, value: string) => db.query("update profiles set displ
 beforeAll(async () => {
   db = new PGlite();
   await db.exec(SUPABASE_STUB);
-  for (const f of ["0001_techspec", "0002_phase1", "0003_review_moderation", "0004_content_switch", "0005_display_name", "0006_premium", "0007_admin", "0008_no_self_like", "0009_review_feed_backdrop", "0010_watchlist", "0011_admin_dashboard", "0012_news"]) {
+  for (const f of ["0001_techspec", "0002_phase1", "0003_review_moderation", "0004_content_switch", "0005_display_name", "0006_premium", "0007_admin", "0008_no_self_like", "0009_review_feed_backdrop", "0010_watchlist", "0011_admin_dashboard", "0012_news", "0013_admin_settings_stats"]) {
     await db.exec(readFileSync(`supabase/migrations/${f}.sql`, "utf8"));
   }
   await db.query("insert into auth.users values ($1), ($2)", [A, B]);
@@ -1143,5 +1143,55 @@ describe("tin tức (T42)", () => {
     await db.query("delete from auth.users where id = $1", [tmp]);
     expect((await db.query<{ author_id: string | null }>("select author_id from news where id = $1", [id])).rows[0].author_id).toBeNull();
     expect(((await anon("select author_name from news_feed where slug = 'nt-orphan'")) as { author_name: string }[])[0].author_name).toBe("Ban biên tập");
+  });
+});
+
+describe("cài đặt và thống kê quản trị (T45)", () => {
+  const SADMIN = "71000000-0000-4000-8000-000000000000";
+  const SUSER = "72000000-0000-4000-8000-000000000000";
+  const read = "select * from admin_settings()";
+  const save = "select admin_save_settings($1, $2, $3, $4)";
+
+  beforeAll(async () => {
+    await db.query("insert into auth.users (id) values ($1), ($2)", [SADMIN, SUSER]);
+    await db.query("update profiles set role = 'admin' where id = $1", [SADMIN]);
+  });
+  afterAll(async () => {
+    await db.query("update site_settings set ugc_enabled = true, premium_enabled = false, guest_free_reviews = 1, member_free_reviews = 1");
+  });
+
+  it("admin đọc và lưu được cài đặt", async () => {
+    await user(SADMIN, save, [false, true, 2, 5]);
+    expect(await user(SADMIN, read)).toEqual([{ ugc_enabled: false, premium_enabled: true, guest_free_reviews: 2, member_free_reviews: 5 }]);
+  });
+
+  it("người thường và khách bị từ chối; số âm hoặc quá lớn bị từ chối", async () => {
+    await expect(user(SUSER, read)).rejects.toThrow(/admin_only/);
+    await expect(user(SUSER, save, [true, false, 1, 1])).rejects.toThrow(/admin_only/);
+    await expect(anon(read)).rejects.toThrow(/permission denied/);
+    await expect(anon(save, [true, false, 1, 1])).rejects.toThrow(/permission denied/);
+    await expect(user(SADMIN, save, [true, false, -1, 1])).rejects.toThrow(/invalid_settings/);
+    await expect(user(SADMIN, save, [true, false, 1, 1001])).rejects.toThrow(/invalid_settings/);
+    await expect(user(SADMIN, save, [null, false, 1, 1])).rejects.toThrow(/invalid_settings/);
+  });
+
+  it("số theo ngày đủ mọi ngày, đếm đúng lượt bấm; phim được bấm nhiều nhất", async () => {
+    await db.query("delete from affiliate_clicks");
+    await db.query("insert into affiliate_clicks (film_id, platform) values ($1, 'vieon'), ($1, 'cgv')", [film]);
+    await db.query("insert into affiliate_clicks (film_id, platform, clicked_at) values ($1, 'cgv', now() - interval '40 days')", [film]);
+    const days = (await user(SADMIN, "select * from admin_daily_stats(7)")) as { day: unknown; new_users: string; clicks: string }[];
+    expect(days).toHaveLength(7);
+    expect(Number(days[0].clicks)).toBe(2); // ngày mới nhất đứng đầu
+    expect(days.reduce((n, d) => n + Number(d.clicks), 0)).toBe(2);
+    expect(Number(days[0].new_users)).toBeGreaterThanOrEqual(2);
+    const top = (await user(SADMIN, "select * from admin_top_clicked_films(30, 10)")) as { film_slug: string; clicks: string }[];
+    expect(top.map((t) => [t.film_slug, Number(t.clicks)])).toEqual([["bo-gia-2021", 2]]);
+  });
+
+  it("thống kê chỉ dành cho admin", async () => {
+    for (const q of ["select * from admin_daily_stats(7)", "select * from admin_top_clicked_films(7, 10)"]) {
+      await expect(user(SUSER, q)).rejects.toThrow(/admin_only/);
+      await expect(anon(q)).rejects.toThrow(/permission denied/);
+    }
   });
 });

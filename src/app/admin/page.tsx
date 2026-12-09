@@ -2,13 +2,24 @@ import Link from "next/link";
 import { KpiCard } from "@/components/admin/KpiCard";
 import { ReviewStatusButton } from "@/components/admin/ReviewStatusButton";
 import { formatCount, relativeTime } from "@/lib/admin-dashboard";
-import { adminClickStats, adminRecentReviews, adminRecentUsers, adminStats, requireAdmin } from "@/lib/data/admin";
+import { adminClickStats, adminRecentReviews, adminRecentUsers, adminReport, adminStats, requireAdmin } from "@/lib/data/admin";
 import { PLATFORMS } from "@/lib/platforms";
 import { roleBadge } from "@/lib/profile";
 import type { Platform } from "@/lib/types";
 
 const TH = "whitespace-nowrap px-2 py-2 text-left text-[11px] font-semibold uppercase tracking-wide text-fg3";
 const TD = "px-2 py-2.5 align-middle text-sm";
+
+/** Nút của chức năng chưa làm: có mặt như demo nhưng không bấm được. */
+function Soon({ children, className = "btn-ghost" }: { children: React.ReactNode; className?: string }) {
+  return (
+    <button type="button" disabled title="Sắp có" className={`${className} relative cursor-not-allowed opacity-50`}>
+      {children}<span className="sr-only"> (sắp có)</span>
+    </button>
+  );
+}
+
+const REVENUE_SOURCES = ["Affiliate vé rạp", "Affiliate streaming", "Banner ads", "Subscription"];
 
 function Panel({ title, note, id, children }: { title: string; note?: React.ReactNode; id?: string; children: React.ReactNode }) {
   return (
@@ -24,40 +35,61 @@ function Panel({ title, note, id, children }: { title: string; note?: React.Reac
 
 export default async function AdminDashboard() {
   await requireAdmin("/admin");
-  const [stats, reviews, users, clicks] = await Promise.all([adminStats(), adminRecentReviews(10), adminRecentUsers(10), adminClickStats(30)]);
-  const quick = [
-    { href: "/admin/phim?thieu=1", label: "🎬 Thêm link xem" },
-    { href: "/admin/review?trang-thai=an", label: "👁 Xem review đang bị ẩn" },
-    { href: "/admin/tin-tuc/moi", label: "📰 Đăng bài tin tức" },
-    { href: "/admin/nguoi-dung", label: "👥 Xem người dùng" },
-  ];
-  const shortcuts = [
-    { href: "/admin/phim", icon: "🎬", label: "Phim và link xem", desc: "Thêm, sửa, xóa link xem và đặt vé" },
-    { href: "/admin/review", icon: "✍️", label: "Review", desc: "Ẩn hoặc hiện lại bài viết" },
+  const [stats, reviews, users, clicks, today] = await Promise.all([adminStats(), adminRecentReviews(10), adminRecentUsers(10), adminClickStats(30), adminReport(1)]);
+  const month = Number(new Intl.DateTimeFormat("en-US", { month: "numeric", timeZone: "Asia/Ho_Chi_Minh" }).format(new Date()));
+  const shortcuts: { icon: string; label: string; desc: string; href?: string }[] = [
+    { icon: "🖼️", label: "Banner & Quảng cáo", desc: "Quản lý vị trí và nội dung quảng cáo" },
     { href: "/admin/tin-tuc", icon: "📰", label: "Tin tức", desc: "Đăng bài, hẹn giờ, thùng rác, lịch sử sửa" },
-    { href: "/admin/nguoi-dung", icon: "👥", label: "Người dùng", desc: "Danh sách, tìm theo tên hiển thị" },
+    {
+      href: stats.films_without_links > 0 ? "/admin/phim?thieu=1" : "/admin/phim",
+      icon: "🎬",
+      label: "Phim và link xem",
+      desc: `${formatCount(stats.films_without_links)} phim chưa có link xem`,
+    },
+    { icon: "🎟️", label: "Lịch chiếu & rạp", desc: "Đồng bộ suất chiếu, link đặt vé" },
+    { icon: "🤝", label: "Yêu cầu hợp tác", desc: "Đề xuất từ đối tác" },
+    { icon: "⭐", label: "Subscription", desc: "Tài khoản trả phí" },
+    { href: "/admin/analytics", icon: "🔍", label: "SEO & Analytics", desc: "Số theo ngày, phim được bấm nhiều" },
   ];
 
   return (
     <>
-      <h1 className="mb-4 font-display text-2xl font-bold">
-        Dashboard <span className="text-crimson">Admin</span>
-      </h1>
-
-      <div className="mb-4 grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-5">
-        <KpiCard label="Người dùng" value={formatCount(stats.users_total)} note={`▲ +${formatCount(stats.users_7d)} trong 7 ngày`} href="/admin/nguoi-dung" />
-        <KpiCard label="Review" value={formatCount(stats.reviews_total)} note={`▲ +${formatCount(stats.reviews_today)} hôm nay`} href="/admin/review" />
-        <KpiCard label="Lượt bấm link (7 ngày)" value={formatCount(stats.clicks_7d)} note={`${formatCount(stats.platforms_7d)} nền tảng`} href="#luot-bam" />
-        <KpiCard label="Phim chưa có link xem" value={formatCount(stats.films_without_links)} note={stats.films_without_links > 0 ? "▼ cần bổ sung" : "Đã đủ"} warn={stats.films_without_links > 0} href="/admin/phim?thieu=1" />
-        <KpiCard label="Review đang bị ẩn" value={formatCount(stats.reviews_hidden)} note={stats.reviews_hidden > 0 ? "▼ đang ẩn" : "Không có"} warn={stats.reviews_hidden > 0} href="/admin/review?trang-thai=an" />
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <h1 className="font-display text-2xl font-bold">
+          Dashboard <span className="text-crimson">Admin</span>
+        </h1>
+        <div className="flex flex-wrap gap-2">
+          {/* Thẻ <a> thường vì đây là tải file, không phải chuyển trang. */}
+          <a href="/admin/analytics/csv?ngay=30" className="btn-ghost">
+            📊 Xuất báo cáo
+          </a>
+          <Link href="/admin/phim#them-phim" prefetch={false} className="btn bg-crimson text-white">
+            ➕ Thêm phim mới
+          </Link>
+        </div>
       </div>
 
-      <div className="mb-5 flex flex-wrap gap-2">
-        {quick.map((q) => (
-          <Link key={q.href} href={q.href} prefetch={false} className="btn-ghost">
-            {q.label}
-          </Link>
-        ))}
+      <div className="mb-5 grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-5">
+        <KpiCard label="Người dùng" value={formatCount(stats.users_total)} note={`▲ +${formatCount(stats.users_7d)} trong 7 ngày`} href="/admin/nguoi-dung" />
+        <KpiCard label="Lượt xem" note="Chưa đo" />
+        <KpiCard label="Review mới" value={formatCount(stats.reviews_total)} note={`▲ +${formatCount(stats.reviews_today)} hôm nay`} href="/admin/review" />
+        <KpiCard label="Doanh thu affiliate" note="Chưa có dữ liệu" />
+        <KpiCard label="Đang bị ẩn" value={formatCount(stats.reviews_hidden)} note={stats.reviews_hidden > 0 ? "▼ review đang ẩn" : "Không có"} warn={stats.reviews_hidden > 0} href="/admin/review?trang-thai=an" />
+      </div>
+
+      <div className="mb-4 flex flex-wrap gap-2 [&>*]:!gap-1 [&>*]:!px-3 [&>*]:!text-xs">
+        <Soon className="btn-gold">📤 Upload video mới</Soon>
+        <Link href="/admin/review?trang-thai=an" prefetch={false} className="btn-ghost">
+          ✅ Review đang ẩn ({formatCount(stats.reviews_hidden)})
+        </Link>
+        <Link href="/admin/phim#them-phim" prefetch={false} className="btn-ghost">
+          🎬 Thêm phim mới
+        </Link>
+        <Link href="/admin/tin-tuc/moi" prefetch={false} className="btn-ghost">
+          📰 Đăng bài tin tức
+        </Link>
+        <Soon>🖼️ Quản lý banner ads</Soon>
+        <Soon>🤝 Yêu cầu hợp tác</Soon>
       </div>
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
@@ -101,7 +133,17 @@ export default async function AdminDashboard() {
             )}
           </Panel>
 
-          <Panel title="Người dùng mới đăng ký" note={<Link href="/admin/nguoi-dung" className="font-medium text-goldtext" prefetch={false}>Xem tất cả</Link>}>
+          <Panel
+            title="Người dùng mới đăng ký"
+            note={
+              <>
+                hôm nay: {formatCount(today.daily[0]?.new_users)} ·{" "}
+                <Link href="/admin/nguoi-dung" className="font-medium text-goldtext" prefetch={false}>
+                  Xem tất cả
+                </Link>
+              </>
+            }
+          >
             {users.length === 0 ? (
               <p className="text-sm text-fg2">Chưa có người dùng.</p>
             ) : (
@@ -131,28 +173,66 @@ export default async function AdminDashboard() {
               </div>
             )}
           </Panel>
+
+          <Panel title="📤 Upload video / phim mới" note="Chưa mở">
+            <div className="rounded-lg border-2 border-dashed border-line p-7 text-center">
+              <p aria-hidden className="mb-2 text-4xl">
+                🎬
+              </p>
+              <p className="text-sm font-semibold">Kéo thả file video vào đây</p>
+              <p className="mb-3 text-xs text-fg3">Chức năng chưa mở</p>
+              <Soon>Chọn file từ máy tính</Soon>
+            </div>
+          </Panel>
         </div>
 
         <div className="space-y-4">
           <Panel title="Quản lý nhanh">
             <ul className="space-y-2">
-              {shortcuts.map((s) => (
-                <li key={s.href}>
-                  <Link href={s.href} prefetch={false} className="flex min-h-[56px] items-center gap-3 rounded-lg border border-line bg-bg3 px-3 py-2 hover:border-gold">
+              {shortcuts.map((s) => {
+                const body = (
+                  <>
                     <span aria-hidden className="text-xl">
                       {s.icon}
                     </span>
                     <span>
                       <span className="block text-sm font-semibold">{s.label}</span>
-                      <span className="block text-xs text-fg3">{s.desc}</span>
+                      <span className="block text-xs text-fg3">{s.href ? s.desc : `Sắp có · ${s.desc}`}</span>
                     </span>
-                  </Link>
-                </li>
-              ))}
+                  </>
+                );
+                const box = "flex min-h-[56px] items-center gap-3 rounded-lg border border-line bg-bg3 px-3 py-2";
+                return (
+                  <li key={s.label}>
+                    {s.href ? (
+                      <Link href={s.href} prefetch={false} className={`${box} hover:border-gold`}>
+                        {body}
+                      </Link>
+                    ) : (
+                      <div aria-disabled="true" className={`${box} cursor-not-allowed opacity-50`}>
+                        {body}
+                      </div>
+                    )}
+                  </li>
+                );
+              })}
             </ul>
           </Panel>
 
-          <Panel title="Lượt bấm link theo nền tảng" note="30 ngày" id="luot-bam">
+          <Panel title={`💰 Doanh thu tháng ${month}`} note="Chưa có dữ liệu" id="luot-bam">
+            <dl className="text-sm">
+              {REVENUE_SOURCES.map((name) => (
+                <div key={name} className="flex justify-between border-b border-line py-1.5">
+                  <dt>{name}</dt>
+                  <dd className="text-fg3">—</dd>
+                </div>
+              ))}
+              <div className="flex justify-between py-1.5 font-bold">
+                <dt>Tổng cộng</dt>
+                <dd className="text-fg3">—</dd>
+              </div>
+            </dl>
+            <h3 className="mb-1 mt-3 text-[11px] font-bold uppercase tracking-wide text-fg3">Lượt bấm link, 30 ngày</h3>
             {clicks.length === 0 ? (
               <p className="text-sm text-fg2">Chưa có lượt bấm nào.</p>
             ) : (

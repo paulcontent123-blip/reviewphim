@@ -32,21 +32,20 @@ test("dashboard: thanh quản trị riêng, thẻ số thật, không còn thanh
   await expect(admin(page).getByRole("link", { name: "← Về site" })).toHaveAttribute("href", "/");
   await expect(admin(page).getByRole("button", { name: "Đăng xuất" })).toBeVisible();
 
-  // Năm thẻ số, mỗi thẻ là liên kết tới trang liên quan.
+  // Năm thẻ như demo; thẻ có số thật là liên kết, thẻ chưa có dữ liệu hiện "—".
   const cards: [string, string][] = [
     ["Người dùng", "/admin/nguoi-dung"],
-    ["Review", "/admin/review"],
-    ["Lượt bấm link (7 ngày)", "#luot-bam"],
-    ["Phim chưa có link xem", "/admin/phim?thieu=1"],
-    ["Review đang bị ẩn", "/admin/review?trang-thai=an"],
+    ["Review mới", "/admin/review"],
+    ["Đang bị ẩn", "/admin/review?trang-thai=an"],
   ];
   for (const [label, href] of cards) await expect(page.locator(`[data-kpi="${label}"]`)).toHaveAttribute("href", href);
+  for (const label of ["Lượt xem", "Doanh thu affiliate"]) await expect(page.locator(`[data-kpi="${label}"]`)).toContainText("—");
 
-  // Không có chức năng chưa làm.
-  for (const text of ["Upload", "Banner", "Subscription", "Lượt xem"]) await expect(page.getByText(text, { exact: false })).toHaveCount(0);
-  // Không có mục doanh thu bằng tiền (ghi chú "chưa phải doanh thu" ở bảng lượt bấm là cố ý).
-  await expect(page.getByRole("heading", { name: /doanh thu/i })).toHaveCount(0);
-  await expect(page.getByText(/₫|\d\s?M\s?₫/)).toHaveCount(0);
+  // Phần chưa có chức năng chỉ để hiển thị: không bấm được, không có số tiền.
+  await expect(admin(page).getByRole("link", { name: /Upload video|Hợp tác/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /Upload|banner|hợp tác/i })).toHaveCount(3);
+  for (const button of await page.getByRole("button", { name: /Upload|banner|hợp tác|Chọn file/i }).all()) await expect(button).toBeDisabled();
+  await expect(page.getByText(/\d\s?M?\s?₫/)).toHaveCount(0);
   await expect(page.getByText("chưa phải doanh thu")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Người dùng mới đăng ký" })).toBeVisible();
 });
@@ -81,7 +80,7 @@ test("dashboard: ẩn rồi hiện lại review ngay từ bảng Review mới nh
   await page.reload();
   const hiddenRow = page.getByRole("row").filter({ hasText: "Đang ẩn" }).first();
   await expect(hiddenRow).toBeVisible();
-  await expect(page.locator('[data-kpi="Review đang bị ẩn"]')).toBeVisible();
+  await expect(page.locator('[data-kpi="Đang bị ẩn"]')).toBeVisible();
 
   await hiddenRow.getByRole("button", { name: "Hiện lại" }).click();
   await expect.poll(() => rows<{ status: string }>(`reviews?select=status&slug=eq.${slug}`)).toEqual([{ status: "published" }]);

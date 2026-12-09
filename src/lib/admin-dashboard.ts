@@ -1,12 +1,16 @@
 import { formatDate } from "./text";
 
-/** Mục thanh quản trị theo demo (T41); chỉ gồm trang có thật. Bài viết cộng đồng (T40) sẽ thêm vào đây khi có. */
-export const ADMIN_NAV: { href: string; label: string }[] = [
+/** Mục thanh quản trị theo thứ tự của demo (T46). `soon`: chưa có chức năng, hiện mờ và không bấm được. */
+export const ADMIN_NAV: ({ label: string; href: string; soon?: never } | { label: string; soon: true; href?: never })[] = [
   { href: "/admin", label: "Dashboard" },
   { href: "/admin/review", label: "Nội dung" },
   { href: "/admin/tin-tuc", label: "Tin tức" },
   { href: "/admin/nguoi-dung", label: "Người dùng" },
   { href: "/admin/phim", label: "Thư viện phim" },
+  { label: "Upload video", soon: true },
+  { label: "Hợp tác", soon: true },
+  { href: "/admin/analytics", label: "Analytics" },
+  { href: "/admin/cai-dat", label: "Cài đặt" },
 ];
 
 /** Dashboard chỉ đúng /admin; mục khác gồm cả trang con. */

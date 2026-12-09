@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { testEpisodes } from "@/lib/video-test";
+import { parseDays, parseSettings, parseTmdbRef, reportCsv, toCsv } from "@/lib/admin-report";
 import { canPostContent, CONTENT_OFF_MESSAGE, isPostingOff } from "@/lib/content";
 import { nameFormatError, nameSaveError, normalizeName } from "@/lib/display-name";
 import { movieJsonLd, reviewJsonLd, serializeJsonLd } from "@/lib/jsonld";
@@ -612,8 +613,8 @@ describe("trang cá nhân (T39)", () => {
 
 describe("dashboard quản trị (T41)", () => {
   it("mục thanh quản trị: đúng thứ tự, địa chỉ có thật", () => {
-    expect(ADMIN_NAV.map((i) => i.href)).toEqual(["/admin", "/admin/review", "/admin/tin-tuc", "/admin/nguoi-dung", "/admin/phim"]);
-    expect(ADMIN_NAV.map((i) => i.label)).toEqual(["Dashboard", "Nội dung", "Tin tức", "Người dùng", "Thư viện phim"]);
+    expect(ADMIN_NAV.map((i) => i.href)).toEqual(["/admin", "/admin/review", "/admin/tin-tuc", "/admin/nguoi-dung", "/admin/phim", undefined, undefined, "/admin/analytics", "/admin/cai-dat"]);
+    expect(ADMIN_NAV.map((i) => i.label)).toEqual(["Dashboard", "Nội dung", "Tin tức", "Người dùng", "Thư viện phim", "Upload video", "Hợp tác", "Analytics", "Cài đặt"]);
   });
   it("mục đang xem: Dashboard chỉ đúng /admin, mục khác gồm cả trang con", () => {
     expect(adminNavActive("/admin", "/admin")).toBe(true);
@@ -913,5 +914,37 @@ describe("trang thử video (T44)", () => {
     expect(testEpisodes(undefined, a)).toEqual([]);
     expect(testEpisodes("835135", undefined)).toEqual([]);
     expect(testEpisodes("83/..", a)).toEqual([]);
+  });
+});
+
+describe("cài đặt, báo cáo, thêm phim (T45)", () => {
+  it("đọc link hoặc mã TMDB", () => {
+    expect(parseTmdbRef("https://www.themoviedb.org/movie/550-fight-club?language=vi", "tv")).toEqual({ type: "movie", id: 550 });
+    expect(parseTmdbRef("https://themoviedb.org/tv/1399", "movie")).toEqual({ type: "tv", id: 1399 });
+    expect(parseTmdbRef(" 550 ", "movie")).toEqual({ type: "movie", id: 550 });
+    for (const bad of ["", "abc", "0", "https://evil.example/movie/550", "https://www.themoviedb.org/person/1", "99999999999"]) {
+      expect(parseTmdbRef(bad, "movie")).toBeNull();
+    }
+    expect(parseTmdbRef("550", "khac")).toBeNull();
+  });
+  it("CSV: có BOM, đặt trong ngoặc kép, chặn công thức", () => {
+    expect(toCsv([["a", 'b "c"'], [1, "=1+1"], ["-x", "@y"]])).toBe('\uFEFF"a","b ""c"""\r\n"1","\'=1+1"\r\n"\'-x","\'@y"\r\n');
+  });
+  it("báo cáo gồm số theo ngày và phim được bấm", () => {
+    const csv = reportCsv([{ day: "2026-12-09", new_users: 1, new_reviews: 2, clicks: 3 }], [{ film_slug: "a", film_title: "Phim A", clicks: 3 }]);
+    expect(csv).toContain('"2026-12-09","1","2","3"');
+    expect(csv).toContain('"Phim A","3"');
+  });
+  it("số ngày chỉ nhận 7 hoặc 30", () => {
+    expect([parseDays("30"), parseDays("7"), parseDays("999"), parseDays(undefined)]).toEqual([30, 7, 7, 7]);
+  });
+  it("đọc form cài đặt", () => {
+    const form = (o: Record<string, string>) => {
+      const f = new FormData();
+      for (const [k, v] of Object.entries(o)) f.set(k, v);
+      return f;
+    };
+    expect(parseSettings(form({ ugc: "on", guest: "2", member: "0" }))).toEqual({ ugc: true, premium: false, guest: 2, member: 0 });
+    for (const bad of ["", "-1", "1.5", "1001", "x"]) expect(parseSettings(form({ guest: bad, member: "1" }))).toBeNull();
   });
 });

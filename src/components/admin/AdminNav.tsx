@@ -17,6 +17,14 @@ export function AdminNav() {
         <span className="shrink-0 rounded-[3px] bg-[rgba(197,48,48,0.2)] px-[7px] py-[2px] text-[10px] font-bold tracking-wider text-[#E04545]">ADMIN</span>
         <div className="order-1 flex w-full gap-0.5 overflow-x-auto [scrollbar-width:none] lg:order-none lg:w-auto lg:min-w-0 lg:flex-1 [&::-webkit-scrollbar]:hidden">
           {ADMIN_NAV.map((item) => {
+            if (item.soon) {
+              return (
+                <span key={item.label} aria-disabled="true" title="Sắp có" className="relative flex min-h-[44px] shrink-0 cursor-not-allowed items-center gap-1 whitespace-nowrap px-2.5 text-xs font-medium text-[rgba(245,240,232,0.35)]">
+                  {item.label}
+                  <span className="sr-only">(sắp có)</span>
+                </span>
+              );
+            }
             const active = adminNavActive(path, item.href);
             return (
               <Link

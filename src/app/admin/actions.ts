@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import type { ActionState } from "@/app/actions";
 import { adminError, parseLink } from "@/lib/admin";
+import { FREE_MAX, parseSettings } from "@/lib/admin-report";
 import { hasSupabase } from "@/lib/env";
 import { sessionClient } from "@/lib/supabase/server";
 import { isUuid } from "@/lib/text";
@@ -75,5 +76,19 @@ export async function setReviewStatus(_prev: ActionState, form: FormData): Promi
     revalidatePath(`/phim/${row.film_slug}/review`);
   }
   revalidatePath("/admin", "layout");
+  return { ok: true };
+}
+
+export async function saveSettings(_prev: ActionState, form: FormData): Promise<ActionState> {
+  if (!hasSupabase) return NOT_READY;
+  const s = parseSettings(form);
+  if (!s) return { error: `Số bài miễn phí phải là số nguyên từ 0 đến ${FREE_MAX}.` };
+  const { error } = await (await sessionClient()).rpc("admin_save_settings", s);
+  if (error) {
+    console.error("saveSettings", error.message);
+    return { error: adminError(error) };
+  }
+  // Công tắc ảnh hưởng form viết bài và nội dung đọc được ở mọi trang.
+  revalidatePath("/", "layout");
   return { ok: true };
 }
