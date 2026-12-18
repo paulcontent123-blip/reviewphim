@@ -5,6 +5,8 @@ import type { ActionState } from "@/app/actions";
 import { adminError, parseLink } from "@/lib/admin";
 import { FREE_MAX, parseSettings } from "@/lib/admin-report";
 import { hasSupabase } from "@/lib/env";
+import { imagesEnabled } from "@/lib/features";
+import { clearPostImages } from "@/lib/post-images-server";
 import { sessionClient } from "@/lib/supabase/server";
 import { isUuid } from "@/lib/text";
 
@@ -89,6 +91,7 @@ export async function setPostStatus(_prev: ActionState, form: FormData): Promise
     console.error("setPostStatus", error.message);
     return { error: adminError(error) };
   }
+  if (status === "hidden" && imagesEnabled()) await clearPostImages(target);
   revalidatePath("/cong-dong");
   revalidatePath("/admin/bai-viet");
   return { ok: true };
@@ -105,6 +108,7 @@ export async function resolvePostReports(_prev: ActionState, form: FormData): Pr
     console.error("resolvePostReports", error.message);
     return { error: adminError(error) };
   }
+  if (action === "hide" && imagesEnabled()) await clearPostImages(target);
   revalidatePath("/cong-dong");
   revalidatePath("/admin", "layout");
   return { ok: true };

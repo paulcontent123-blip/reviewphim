@@ -179,6 +179,8 @@ export interface ReportedPost {
   report_count: number;
   reasons: Record<string, number>;
   notes: string[];
+  /** Đường dẫn ảnh của bài (migration 0017). */
+  images?: string[];
 }
 
 export async function adminReportedPosts(page: number) {

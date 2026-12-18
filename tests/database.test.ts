@@ -19,6 +19,14 @@ const SUPABASE_STUB = `
   grant usage on schema auth, public to anon, authenticated, service_role;
   grant execute on function auth.uid() to anon, authenticated, service_role;
   alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
+  -- Storage giả: chỉ đủ để chạy 0017. Giới hạn dung lượng và loại file của bucket do dịch vụ Storage ép, không kiểm tra được ở đây.
+  create schema storage;
+  create table storage.buckets (id text primary key, name text, public boolean, file_size_limit bigint, allowed_mime_types text[]);
+  create table storage.objects (id uuid primary key default gen_random_uuid(), bucket_id text, name text, owner_id uuid, created_at timestamptz default now());
+  alter table storage.objects enable row level security;
+  grant usage on schema storage to anon, authenticated, service_role;
+  grant select, insert, delete on storage.objects to authenticated;
+  grant all on storage.objects to service_role;
 `;
 
 async function as<T = Record<string, unknown>>(role: string, uid: string | null, sql: string, params: unknown[] = []) {
@@ -36,7 +44,7 @@ const name = (uid: string, value: string) => db.query("update profiles set displ
 beforeAll(async () => {
   db = new PGlite();
   await db.exec(SUPABASE_STUB);
-  for (const f of ["0001_techspec", "0002_phase1", "0003_review_moderation", "0004_content_switch", "0005_display_name", "0006_premium", "0007_admin", "0008_no_self_like", "0009_review_feed_backdrop", "0010_watchlist", "0011_admin_dashboard", "0012_news", "0013_admin_settings_stats", "0014_community", "0015_edit_posts", "0016_post_reports"]) {
+  for (const f of ["0001_techspec", "0002_phase1", "0003_review_moderation", "0004_content_switch", "0005_display_name", "0006_premium", "0007_admin", "0008_no_self_like", "0009_review_feed_backdrop", "0010_watchlist", "0011_admin_dashboard", "0012_news", "0013_admin_settings_stats", "0014_community", "0015_edit_posts", "0016_post_reports", "0017_post_images"]) {
     await db.exec(readFileSync(`supabase/migrations/${f}.sql`, "utf8"));
   }
   await db.query("insert into auth.users values ($1), ($2)", [A, B]);
@@ -1551,6 +1559,90 @@ describe("cộng đồng (T40)", () => {
       await report(CB, q.id);
       await user(CA, "delete from posts where id = $1", [q.id]);
       expect(await db.query("select 1 from post_reports where post_id = $1", [q.id]).then((r) => r.rows)).toHaveLength(0);
+    });
+  });
+  describe("ảnh trong bài (T54 đợt 2)", () => {
+    const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+    const path = (uid: string, n: number) => `${uid}/${uuid(n)}.webp`;
+    const upload = (uid: string, name: string) => user(uid, "insert into storage.objects (bucket_id, name) values ('post-images', $1) returning name", [name]);
+    const withImages = (uid: string, images: string[]) =>
+      user(uid, "insert into posts (author_id, body, images) values ($1, 'Bài có ảnh', $2) returning id, images", [uid, images]);
+    afterEach(async () => {
+      await db.query("delete from storage.objects");
+    });
+
+    it("bucket tồn tại, công khai, tối đa 2 MB, chỉ WebP", async () => {
+      expect((await db.query("select public, file_size_limit, allowed_mime_types from storage.buckets where id = 'post-images'")).rows).toEqual([
+        { public: true, file_size_limit: 2097152, allowed_mime_types: ["image/webp"] },
+      ]);
+    });
+
+    it("chỉ tải vào thư mục của mình, đúng dạng tên, và chỉ khi công tắc bật", async () => {
+      expect(await upload(CA, path(CA, 1))).toHaveLength(1);
+      await expect(upload(CA, path(CB, 2))).rejects.toThrow(/row-level security/);
+      await expect(upload(CA, `${CA}/anh.png`)).rejects.toThrow(/row-level security/);
+      await expect(upload(CA, `${CA}/thu-muc/${uuid(3)}.webp`)).rejects.toThrow(/row-level security/);
+      await expect(anon("insert into storage.objects (bucket_id, name) values ('post-images', 'x/y.webp')")).rejects.toThrow(/permission denied/);
+      await expect(user(CA, "insert into storage.objects (bucket_id, name) values ('bucket-khac', $1)", [path(CA, 4)])).rejects.toThrow(/row-level security/);
+      await db.query("update site_settings set ugc_enabled = false");
+      await expect(upload(CA, path(CA, 5))).rejects.toThrow(/row-level security/);
+    });
+
+    it("tối đa 30 file mỗi ngày mỗi người", async () => {
+      for (let i = 0; i < 30; i++) await db.query("insert into storage.objects (bucket_id, name) values ('post-images', $1)", [path(CA, 100 + i)]);
+      await expect(upload(CA, path(CA, 200))).rejects.toThrow(/row-level security/);
+      expect(await upload(CB, path(CB, 201))).toHaveLength(1);
+    });
+
+    it("người khác không đọc hay xóa được file của mình", async () => {
+      await upload(CA, path(CA, 6));
+      expect(await user(CB, "select name from storage.objects")).toHaveLength(0);
+      expect(await user(CB, "delete from storage.objects where name = $1 returning name", [path(CA, 6)])).toHaveLength(0);
+      expect(await user(CA, "delete from storage.objects where name = $1 returning name", [path(CA, 6)])).toHaveLength(1);
+    });
+
+    it("đăng bài kèm 1 đến 3 ảnh của mình, file có thật", async () => {
+      const paths = [path(CA, 10), path(CA, 11), path(CA, 12)];
+      for (const x of paths) await upload(CA, x);
+      const [row] = (await withImages(CA, paths)) as { images: string[] }[];
+      expect(row.images).toEqual(paths);
+      expect(await anon("select images from post_feed where author_id = $1", [CA])).toEqual([{ images: paths }]);
+    });
+
+    it("từ chối: 4 ảnh, ảnh của người khác, file không có thật, sai dạng, trùng", async () => {
+      const four = [13, 14, 15, 16].map((n) => path(CA, n));
+      for (const x of four) await upload(CA, x);
+      await expect(withImages(CA, four)).rejects.toThrow(/posts_images_max/);
+      await upload(CB, path(CB, 17));
+      await expect(withImages(CA, [path(CB, 17)])).rejects.toThrow(/post_image_invalid/);
+      await expect(withImages(CA, [path(CA, 18)])).rejects.toThrow(/post_image_invalid/);
+      await upload(CA, path(CA, 19));
+      await expect(withImages(CA, [path(CA, 19), path(CA, 19)])).rejects.toThrow(/post_image_invalid/);
+      await db.query("insert into storage.objects (bucket_id, name) values ('post-images', $1)", [`${CA}/anh.png`]);
+      await expect(withImages(CA, [`${CA}/anh.png`])).rejects.toThrow(/post_image_invalid/);
+    });
+
+    it("không sửa ảnh sau khi đăng", async () => {
+      await upload(CA, path(CA, 20));
+      const [p] = (await withImages(CA, [path(CA, 20)])) as { id: string }[];
+      await expect(user(CA, "update posts set images = '{}' where id = $1", [p.id])).rejects.toThrow(/permission denied/);
+    });
+
+    it("bài không ảnh đăng như cũ; quản trị thấy ảnh ở bài bị báo cáo", async () => {
+      expect(await user(CA, "insert into posts (author_id, body) values ($1, 'Bài chỉ có chữ') returning images", [CA])).toEqual([{ images: [] }]);
+      await upload(CA, path(CA, 21));
+      const [p] = (await withImages(CA, [path(CA, 21)])) as { id: string }[];
+      await user(CB, "insert into post_reports (post_id, reporter_id, reason) values ($1, $2, 'spam')", [p.id, CB]);
+      const rows = (await user(CADMIN, "select images from admin_reported_posts()")) as { images: string[] }[];
+      expect(rows).toEqual([{ images: [path(CA, 21)] }]);
+    });
+
+    it("ảnh mồ côi: file cũ không bài nào dùng; chỉ service_role gọi được", async () => {
+      await db.query("insert into storage.objects (bucket_id, name, created_at) values ('post-images', $1, now() - interval '2 days'), ('post-images', $2, now() - interval '2 days'), ('post-images', $3, now())", [path(CA, 30), path(CA, 31), path(CA, 32)]);
+      await db.query("insert into posts (author_id, body, images) values ($1, 'Dùng ảnh 31', $2)", [CA, [path(CA, 31)]]);
+      expect(await as("service_role", null, "select name from orphan_post_images()")).toEqual([{ name: path(CA, 30) }]);
+      await expect(user(CA, "select * from orphan_post_images()")).rejects.toThrow(/permission denied/);
+      await expect(anon("select * from orphan_post_images()")).rejects.toThrow(/permission denied/);
     });
   });
 });
