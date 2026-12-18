@@ -77,6 +77,10 @@ export interface FilmQuery {
   year?: number;
   q?: string;
   country?: string;
+  /** Phim thuộc một trong các nước này (nhóm Âu Mỹ). */
+  countries?: readonly string[];
+  /** Chỉ phim bộ: nhiều hơn một tập. */
+  series?: boolean;
   /** best, most: danh mục phim ở trang /review, không đòi ngưỡng đánh giá như Top 10. */
   sort?: "new" | "score" | "votes" | "best" | "most";
   limit?: number;
@@ -84,6 +88,8 @@ export interface FilmQuery {
 
 export interface ReviewQuery {
   filmId?: string;
+  /** Review của các phim này (trang từng loại phim). */
+  filmIds?: readonly string[];
   genre?: string;
   minScore?: number;
   sort?: "new" | "likes" | "score";

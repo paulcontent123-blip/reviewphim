@@ -9,6 +9,7 @@ import { NewsTabs } from "@/components/NewsTabs";
 import { UpcomingFilms } from "@/components/UpcomingFilms";
 import { listFilms } from "@/lib/data";
 import { countNews, hasNews, listNews, pinnedNews } from "@/lib/data/news";
+import { newsEnabled } from "@/lib/features";
 import { showDemoSections } from "@/lib/demo-sections";
 import { categoryByKey, featuredSplit, type NewsItem, NEWS_PAGE_SIZE, parseMuc, parseTag } from "@/lib/news";
 
@@ -29,6 +30,7 @@ export async function generateMetadata({ searchParams }: Props): Promise<Metadat
 }
 
 export default async function NewsPage({ searchParams }: Props) {
+  if (!newsEnabled()) notFound();
   const sp = await searchParams;
   if (!(await hasNews())) {
     // Chưa có bài thật: bản xem trước giữ trang mẫu, bản thật không có trang này.

@@ -15,7 +15,7 @@ const display = Playfair_Display({ subsets: ["latin", "vietnamese"], weight: ["7
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
   title: { default: "ReviewPhim.vn - Review & Đánh giá phim", template: "%s | ReviewPhim.vn" },
-  description: "Review phim tiếng Việt, điểm đánh giá từ người xem và gợi ý nơi xem phim có bản quyền.",
+  description: "Review phim tiếng Việt, điểm đánh giá và bình luận từ người xem, phân loại theo từng loại phim.",
   openGraph: { siteName: "ReviewPhim.vn", locale: "vi_VN", type: "website" },
   robots: isIndexable ? undefined : { index: false, follow: false },
 };

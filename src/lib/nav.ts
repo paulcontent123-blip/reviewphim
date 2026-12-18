@@ -21,8 +21,9 @@ const ITEMS: NavItem[] = [
   { href: "/watchlist", label: "Watchlist" },
 ];
 
-export const navItems = (showDemo: boolean, hasNews = false, hasCommunity = false): NavItem[] =>
-  ITEMS.filter((i) => showDemo || !i.demoOnly || (i.liveWhen === "news" && hasNews) || (i.liveWhen === "community" && hasCommunity));
+/** newsOn: công tắc tin tức (T54); tắt thì ẩn mục Tin tức cả ở bản xem trước. */
+export const navItems = (showDemo: boolean, hasNews = false, hasCommunity = false, newsOn = true): NavItem[] =>
+  ITEMS.filter((i) => (newsOn || i.liveWhen !== "news") && (showDemo || !i.demoOnly || (i.liveWhen === "news" && hasNews) || (i.liveWhen === "community" && hasCommunity)));
 
 /** Chữ cái đầu viết hoa cho ảnh tròn của tài khoản: tên hiển thị, thiếu thì email, thiếu cả hai thì "?". */
 export function avatarLetter(displayName: string | null | undefined, email: string | null | undefined): string {

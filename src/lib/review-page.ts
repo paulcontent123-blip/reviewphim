@@ -3,14 +3,23 @@ import type { FilmQuery } from "@/lib/types";
 
 type Genre = (typeof GENRES)[number];
 
+const AU_MY = ["Hoa Kỳ", "Vương quốc Anh", "Pháp", "Đức", "Canada", "Úc", "Tây Ban Nha", "Ý"] as const;
+
 /** Loại phim ở trang /review (T29), lấy từ dữ liệu thật: trạng thái và quốc gia của phim TMDB. */
 export const REVIEW_CATEGORIES = [
-  { slug: "rap", name: "Phim Rạp", query: { status: "now_showing" } },
-  { slug: "viet", name: "Phim Việt Nam", query: { country: "Việt Nam" } },
-  { slug: "han", name: "Phim Hàn Quốc", query: { country: "Hàn Quốc" } },
-  { slug: "anime", name: "Anime", query: { genre: "Hoạt hình", country: "Nhật Bản" } },
-  { slug: "trung", name: "Phim Trung Quốc", query: { country: "Trung Quốc" } },
-] as const satisfies readonly { slug: string; name: string; query: FilmQuery }[];
+  { slug: "rap", name: "Phim chiếu rạp", blurb: "Phim đang ra rạp: review, điểm và bình luận của người xem.", query: { status: "now_showing" } },
+  { slug: "sap-chieu", name: "Phim sắp chiếu", blurb: "Phim sắp ra rạp để theo dõi và chờ review đầu tiên.", query: { status: "coming_soon" } },
+  { slug: "viet", name: "Phim Việt Nam", blurb: "Review phim Việt chiếu rạp và phim bộ Việt.", query: { country: "Việt Nam" } },
+  { slug: "han", name: "Phim Hàn Quốc", blurb: "Review phim điện ảnh và phim bộ Hàn Quốc.", query: { country: "Hàn Quốc" } },
+  { slug: "trung", name: "Phim Trung Quốc", blurb: "Review phim điện ảnh và phim bộ Trung Quốc.", query: { country: "Trung Quốc" } },
+  { slug: "au-my", name: "Phim Âu Mỹ", blurb: "Review phim Hollywood và phim châu Âu.", query: { countries: AU_MY } },
+  { slug: "anime", name: "Anime", blurb: "Review anime và phim hoạt hình Nhật Bản.", query: { genre: "Hoạt hình", country: "Nhật Bản" } },
+  { slug: "phim-bo", name: "Phim bộ", blurb: "Review phim nhiều tập.", query: { series: true } },
+  { slug: "tai-lieu", name: "Phim tài liệu", blurb: "Review phim tài liệu.", query: { genre: "Tài liệu" } },
+] as const satisfies readonly { slug: string; name: string; blurb: string; query: FilmQuery }[];
+
+/** Địa chỉ trang từng loại phim (T54). */
+export const categoryPath = (slug: string) => `/review/loai/${slug}`;
 
 export type ReviewCategory = (typeof REVIEW_CATEGORIES)[number];
 

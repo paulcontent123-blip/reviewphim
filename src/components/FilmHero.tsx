@@ -4,6 +4,7 @@ import { heroTags, originalLine } from "@/lib/film-detail";
 import type { FilmDetail } from "@/lib/types";
 import { Poster } from "./Poster";
 import { ShareButton } from "./ShareButton";
+import { watchEnabled } from "@/lib/features";
 import { WatchlistButton } from "./WatchlistButton";
 
 /** Đầu trang phim tràn chiều rộng, theo demo: nền tối, banner mờ, poster góc dưới trái. */
@@ -55,7 +56,7 @@ export function FilmHero({ film, hasTrailer }: { film: FilmDetail; hasTrailer: b
             )}
           </p>
           <div className="mt-3 flex flex-wrap gap-2">
-            {film.watch_options.length > 0 && (
+            {watchEnabled() && film.watch_options.length > 0 && (
               <a href="#xem-o-dau" className="btn bg-amber-400 text-black">
                 ▶ Xem Phim
               </a>

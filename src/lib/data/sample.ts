@@ -89,6 +89,8 @@ export function sampleFilms(q: FilmQuery): Film[] {
       ((q.sort !== "score" && q.sort !== "votes") || isRanked(f.vote_count)) &&
       (!q.genre || f.genres?.includes(q.genre)) &&
       (!q.country || f.country === q.country) &&
+      (!q.countries || (f.country !== null && q.countries.includes(f.country))) &&
+      (!q.series || (f.total_episodes ?? 1) > 1) &&
       (!q.year || f.year === q.year) &&
       (!term || unaccent(`${f.title} ${f.original_title}`).includes(term) || f.cast.some((a) => unaccent(a.name).includes(term))),
   );
@@ -102,6 +104,7 @@ export function sampleReviews(q: ReviewQuery): Review[] {
   const list = REVIEWS.filter(
     (r) =>
       (!q.filmId || r.film_id === q.filmId) &&
+      (!q.filmIds || q.filmIds.includes(r.film_id)) &&
       (!q.genre || r.film_genres?.includes(q.genre)) &&
       (!q.minScore || r.score >= q.minScore),
   );

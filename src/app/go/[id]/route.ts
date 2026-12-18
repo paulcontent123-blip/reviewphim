@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { watchEnabled } from "@/lib/features";
 import { getWatchOption } from "@/lib/data";
 import { currentUser } from "@/lib/supabase/server";
 import { serviceClient } from "@/lib/supabase/service";
@@ -9,6 +10,8 @@ export const dynamic = "force-dynamic";
 /** Ghi lượt click rồi chuyển sang link affiliate. Lỗi ghi không được chặn người dùng. */
 export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
+  // Phần xem phim đang ẩn (T54): không chuyển link, coi như không có.
+  if (!watchEnabled()) return new NextResponse("Không tìm thấy liên kết.", { status: 404 });
   const option = isUuid(id) ? await getWatchOption(id) : null;
   if (!option) return new NextResponse("Không tìm thấy liên kết.", { status: 404 });
 

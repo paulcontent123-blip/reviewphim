@@ -10,7 +10,7 @@ test("trang Review theo demo: tiêu đề, nhãn số bài, ô sắp xếp, hàn
   const select = page.getByLabel("Sắp xếp");
   await expect(select).toHaveValue("moi");
   await expect(select.locator("option")).toHaveText(["Mới nhất", "Điểm cao nhất", "Nhiều đánh giá"]);
-  await expect(pills(page).getByRole("link")).toHaveText(["Tất cả", "Phim Rạp", "Phim Việt Nam", "Phim Hàn Quốc", "Anime", "Phim Trung Quốc"]);
+  await expect(pills(page).getByRole("link")).toHaveText(["Tất cả", "Phim chiếu rạp", "Phim sắp chiếu", "Phim Việt Nam", "Phim Hàn Quốc", "Phim Trung Quốc", "Phim Âu Mỹ", "Anime", "Phim bộ", "Phim tài liệu"]);
   await expect(pills(page).getByRole("link", { name: "Tất cả", exact: true })).toHaveAttribute("aria-current", "page");
   await expect(nav(page).getByRole("link", { name: "Review", exact: true })).toHaveAttribute("aria-current", "page");
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
@@ -19,10 +19,10 @@ test("trang Review theo demo: tiêu đề, nhãn số bài, ô sắp xếp, hàn
 
 test("chọn một loại: nút vàng, địa chỉ có loai, hiện lưới phim", async ({ page }) => {
   await page.goto("/review");
-  await pills(page).getByRole("link", { name: "Phim Rạp" }).click();
+  await pills(page).getByRole("link", { name: "Phim chiếu rạp" }).click();
   await expect(page).toHaveURL("/review?loai=rap");
-  await expect(pills(page).getByRole("link", { name: "Phim Rạp" })).toHaveAttribute("aria-current", "page");
-  await expect(page.getByRole("heading", { level: 2, name: "Phim Rạp" })).toBeVisible();
+  await expect(pills(page).getByRole("link", { name: "Phim chiếu rạp" })).toHaveAttribute("aria-current", "page");
+  await expect(page.getByRole("heading", { level: 2, name: "Phim chiếu rạp" })).toBeVisible();
 });
 
 test("loại không có phim báo rõ, không lỗi", async ({ page }) => {
