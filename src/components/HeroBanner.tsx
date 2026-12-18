@@ -1,5 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
+import { watchEnabled } from "@/lib/features";
 import { genreByName } from "@/lib/genres";
 import { platformTag, thumbInfo } from "@/lib/home";
 import { otherTitle, smallBackdrop, youtubeId } from "@/lib/text";
@@ -12,8 +13,8 @@ const BUTTON = "inline-flex min-h-[44px] items-center gap-2 rounded-[9px] px-[22
 /** Ảnh lớn đầu trang chủ theo demo v4: nền tối đặc, hình mờ, nội dung sát đáy, cột 3 ô phim khác bên phải (từ 1024px). */
 export function HeroBanner({ film, platforms, thumbs = [] }: { film: Film; platforms: Platform[]; thumbs?: Film[] }) {
   const genres = (film.genres ?? []).flatMap((name) => genreByName(name) ?? []).slice(0, 3);
-  const hasLinks = platforms.length > 0;
-  const tag = platformTag(platforms);
+  const hasLinks = watchEnabled() && platforms.length > 0;
+  const tag = watchEnabled() ? platformTag(platforms) : null;
   const hasTrailer = Boolean(youtubeId(film.trailer_url));
   return (
     <section className="relative mb-8 flex min-h-[420px] items-end overflow-hidden rounded-2xl bg-[#0a0a14] text-white">

@@ -35,6 +35,8 @@ export async function listFilms(q: FilmQuery = {}): Promise<Film[]> {
     if (q.status) query = query.eq("status", q.status);
     if (q.genre) query = query.contains("genres", [q.genre]);
     if (q.country) query = query.eq("country", q.country);
+    if (q.countries) query = query.in("country", [...q.countries]);
+    if (q.series) query = query.gt("total_episodes", 1);
     if (q.year) query = query.eq("year", q.year);
     return query;
   };
@@ -107,6 +109,7 @@ export async function listReviews(q: ReviewQuery = {}): Promise<Review[]> {
   if (usingSample()) return sampleReviews(q);
   let query = publicClient().from("review_feed").select("*");
   if (q.filmId) query = query.eq("film_id", q.filmId);
+  if (q.filmIds) query = query.in("film_id", [...q.filmIds]);
   if (q.genre) query = query.contains("film_genres", [q.genre]);
   if (q.minScore) query = query.gte("score", q.minScore);
   query =

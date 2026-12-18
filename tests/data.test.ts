@@ -60,9 +60,17 @@ describe("nền tảng xem phim của phim ở ảnh lớn", () => {
 });
 
 describe("sơ đồ trang web có các trang danh sách", () => {
-  it("gồm bốn trang từ nút Xem tất cả", async () => {
+  it("gồm các trang danh sách; /xem-truc-tuyen chỉ khi bật phần xem phim (T54)", async () => {
     const urls = (await sitemap()).map((e) => e.url);
-    for (const path of ["/dang-chieu", "/sap-chieu", "/dang-hot", "/xem-truc-tuyen"]) expect(urls).toContain(siteUrl + path);
+    for (const path of ["/dang-chieu", "/sap-chieu", "/dang-hot"]) expect(urls).toContain(siteUrl + path);
+    expect(urls).not.toContain(siteUrl + "/xem-truc-tuyen");
+    vi.stubEnv("NEXT_PUBLIC_WATCH_ENABLED", "true");
+    expect((await sitemap()).map((e) => e.url)).toContain(siteUrl + "/xem-truc-tuyen");
+    vi.unstubAllEnvs();
+  });
+  it("gồm trang từng loại phim", async () => {
+    const urls = (await sitemap()).map((e) => e.url);
+    for (const slug of ["rap", "viet", "au-my", "phim-bo"]) expect(urls).toContain(`${siteUrl}/review/loai/${slug}`);
   });
 });
 

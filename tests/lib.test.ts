@@ -20,6 +20,7 @@ import { showDemoSections } from "@/lib/demo-sections";
 import { filmFacts, filmTags, heroTags, originalLine } from "@/lib/film-detail";
 import { heroThumbs, pickHero, platformTag, thumbInfo } from "@/lib/home";
 import { ADMIN_NAV, adminNavActive, formatCount, relativeTime } from "@/lib/admin-dashboard";
+import { newsEnabled, watchEnabled } from "@/lib/features";
 import { avatarLetter, navItems } from "@/lib/nav";
 import { applyMarkdown, wordCount } from "@/lib/news-editor";
 import { BULK_ACTIONS, featuredSplit, isBulkAction, isoToVnLocal, monthRange, NEWS_CATEGORIES, newsExcerpt, newsState, parseAdminNewsQuery, parseMuc, parseNewsForm, parseQuickEdit, parseTag, parseTags, parseThang, readMinutes, safeBack, newsSlug, vnLocalToIso } from "@/lib/news";
@@ -390,8 +391,11 @@ describe("trang danh sách phim từ nút Xem tất cả", () => {
 
 describe("trang /review theo demo", () => {
   it("năm loại phim lấy từ dữ liệu thật", () => {
-    expect(REVIEW_CATEGORIES.map((c) => c.slug)).toEqual(["rap", "viet", "han", "anime", "trung"]);
+    expect(REVIEW_CATEGORIES.map((c) => c.slug)).toEqual(["rap", "sap-chieu", "viet", "han", "trung", "au-my", "anime", "phim-bo", "tai-lieu"]);
     const by = (slug: string) => REVIEW_CATEGORIES.find((c) => c.slug === slug)!.query;
+    expect(by("phim-bo")).toEqual({ series: true });
+    expect(by("tai-lieu")).toEqual({ genre: "Tài liệu" });
+    expect(by("au-my")).toMatchObject({ countries: expect.arrayContaining(["Hoa Kỳ", "Vương quốc Anh"]) });
     expect(by("rap")).toEqual({ status: "now_showing" });
     expect(by("han")).toEqual({ country: "Hàn Quốc" });
     expect(by("anime")).toEqual({ genre: "Hoạt hình", country: "Nhật Bản" });
@@ -1105,5 +1109,21 @@ describe("khối Đối tác & Hợp tác (T53)", () => {
     expect(PARTNER_FORMS).toHaveLength(6);
     expect(text).not.toMatch(/\d/);
     expect(text).not.toMatch(/CGV|Lotte|VieON|Netflix|FPT|Toho|Warner|Disney|Galaxy/i);
+  });
+});
+
+describe("công tắc ẩn xem phim và tin tức (T54)", () => {
+  it("mặc định tắt; chỉ đúng chữ true mới bật", () => {
+    expect(watchEnabled(undefined)).toBe(false);
+    expect(watchEnabled("")).toBe(false);
+    expect(watchEnabled("1")).toBe(false);
+    expect(watchEnabled("true")).toBe(true);
+    expect(watchEnabled(" TRUE ")).toBe(true);
+    expect(newsEnabled(undefined)).toBe(false);
+    expect(newsEnabled("true")).toBe(true);
+  });
+  it("tắt tin tức thì menu không có mục Tin tức, kể cả bản xem trước và khi đã có bài", () => {
+    expect(navItems(true, true, true, false).map((i) => i.href)).toEqual(["/", "/review", "/cong-dong", "/watchlist"]);
+    expect(navItems(true, true, true, true).map((i) => i.href)).toContain("/tin-tuc");
   });
 });

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { showDemoSections } from "@/lib/demo-sections";
 import { hasPosts } from "@/lib/data/community";
 import { hasNews } from "@/lib/data/news";
+import { newsEnabled } from "@/lib/features";
 import { navItems } from "@/lib/nav";
 import { AccountButton } from "./AccountButton";
 import { NavLink } from "./NavLink";
@@ -19,7 +20,7 @@ export async function NavBar() {
         </Link>
         {/* Điện thoại: hàng thứ hai dưới logo và nút tài khoản, để nút không bị đẩy xuống một hàng riêng. */}
         <div className="order-1 flex w-full gap-1 overflow-x-auto [scrollbar-width:none] lg:order-none lg:w-auto lg:min-w-0 [&::-webkit-scrollbar]:hidden">
-          {navItems(showDemoSections(), news, community).map((item) => (
+          {navItems(showDemoSections(), news, community, newsEnabled()).map((item) => (
             <NavLink key={item.href} href={item.href} exact={item.exact}>
               {item.label}
             </NavLink>

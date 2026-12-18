@@ -6,11 +6,14 @@ import { DetailSection } from "@/components/DetailSection";
 import { EpisodeGrid } from "@/components/EpisodeGrid";
 import { FilmHero } from "@/components/FilmHero";
 import { JsonLd } from "@/components/JsonLd";
+import { PostCard } from "@/components/PostCard";
 import { RatingWidget } from "@/components/RatingWidget";
 import { ReviewItem } from "@/components/ReviewItem";
 import { ScoreSummary } from "@/components/ScoreSummary";
 import { WatchOptions } from "@/components/WatchOptions";
 import { getFilm, listReviews } from "@/lib/data";
+import { listPosts } from "@/lib/data/community";
+import { watchEnabled } from "@/lib/features";
 import { filmFacts, filmTags } from "@/lib/film-detail";
 import { movieJsonLd } from "@/lib/jsonld";
 import { excerpt, youtubeId } from "@/lib/text";
@@ -26,7 +29,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const title = `${film.title} - Review & Đánh giá`;
   return {
     title,
-    description: film.synopsis ? excerpt(film.synopsis) : `Điểm đánh giá, review và nơi xem phim ${film.title}.`,
+    description: film.synopsis ? excerpt(film.synopsis) : `Điểm đánh giá, review phim ${film.title}.`,
     alternates: { canonical: `/phim/${film.slug}` },
     openGraph: { title, url: `/phim/${film.slug}`, images: film.poster_url ? [film.poster_url] : undefined },
   };
@@ -35,7 +38,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function FilmPage({ params }: Props) {
   const film = await getFilm((await params).slug);
   if (!film) notFound();
-  const reviews = await listReviews({ filmId: film.id, limit: 4 });
+  const [reviews, { posts }] = await Promise.all([listReviews({ filmId: film.id, limit: 4 }), listPosts({ phim: film.slug })]);
   const trailer = youtubeId(film.trailer_url);
   const episodes = film.total_episodes ?? 1;
   const facts = filmFacts(film);
@@ -92,7 +95,7 @@ export default async function FilmPage({ params }: Props) {
                 />
               </DetailSection>
             )}
-            {episodes > 1 && <EpisodeGrid filmId={film.id} total={episodes} />}
+            {watchEnabled() && episodes > 1 && <EpisodeGrid filmId={film.id} total={episodes} />}
             <DetailSection
               title="Đánh giá cộng đồng"
               action={
@@ -114,9 +117,29 @@ export default async function FilmPage({ params }: Props) {
                 <p className="mt-2 text-sm text-fg2">Chưa có review. Hãy là người đầu tiên.</p>
               )}
             </DetailSection>
+            {/* Bình luận của người xem về phim này (T54): bài Cộng đồng gắn với phim; ảnh sẽ thêm ở đợt sau. */}
+            <DetailSection
+              title="Bình luận"
+              id="binh-luan"
+              action={
+                <Link href={`/cong-dong?phim=${film.slug}`} className="more" prefetch={false}>
+                  Viết bình luận
+                </Link>
+              }
+            >
+              {posts.length ? (
+                <div className="mt-2 space-y-3">
+                  {posts.slice(0, 5).map((p) => (
+                    <PostCard key={p.id} post={p} />
+                  ))}
+                </div>
+              ) : (
+                <p className="mt-2 text-sm text-fg2">Chưa có bình luận về phim này.</p>
+              )}
+            </DetailSection>
           </div>
           <div className="order-1 space-y-4 lg:order-2">
-            <WatchOptions options={film.watch_options} />
+            {watchEnabled() && <WatchOptions options={film.watch_options} />}
             <RatingWidget filmId={film.id} filmSlug={film.slug} />
             {tags.length > 0 && (
               <DetailSection title="Tags">

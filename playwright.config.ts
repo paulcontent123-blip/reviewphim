@@ -11,6 +11,10 @@ const PORT = 3200;
 // Khối "Đối tác & Hợp tác" cần email liên hệ (T53); đặt giá trị thử cho bản build của E2E (lấy lúc build).
 process.env.NEXT_PUBLIC_PARTNER_EMAIL ??= "hop-tac@example.com";
 
+// T54: mặc định web ẩn xem phim và tin tức; E2E hiện có kiểm tra cả hai nên build với công tắc bật.
+process.env.NEXT_PUBLIC_WATCH_ENABLED ??= "true";
+process.env.NEXT_PUBLIC_NEWS_ENABLED ??= "true";
+
 export default defineConfig({
   testDir: "e2e",
   globalSetup: "./e2e/global-setup.ts",

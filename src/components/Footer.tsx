@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { watchEnabled } from "@/lib/features";
 import { LEGAL_PAGES } from "@/lib/legal";
 
 export function Footer() {
@@ -12,9 +13,11 @@ export function Footer() {
             </Link>
           ))}
         </nav>
-        <p>
-          Một số liên kết &ldquo;Xem&rdquo; và &ldquo;Đặt vé&rdquo; là liên kết tiếp thị: ReviewPhim.vn có thể nhận hoa hồng.
-        </p>
+        {watchEnabled() ? (
+          <p>Một số liên kết &ldquo;Xem&rdquo; và &ldquo;Đặt vé&rdquo; là liên kết tiếp thị: ReviewPhim.vn có thể nhận hoa hồng.</p>
+        ) : (
+          <p>ReviewPhim.vn chỉ đăng review, điểm đánh giá và bình luận về phim; web không phát phim.</p>
+        )}
         <p>This website uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB.</p>
       </div>
     </footer>

@@ -5,6 +5,7 @@ import { ArticleView } from "@/components/ArticleView";
 import { JsonLd } from "@/components/JsonLd";
 import { NewsCard } from "@/components/NewsCard";
 import { getNews, relatedNews } from "@/lib/data/news";
+import { newsEnabled } from "@/lib/features";
 import { newsArticleJsonLd } from "@/lib/jsonld";
 import { newsExcerpt } from "@/lib/news";
 
@@ -34,6 +35,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 }
 
 export default async function NewsArticlePage({ params }: Props) {
+  if (!newsEnabled()) notFound();
   const article = await getNews((await params).slug);
   if (!article) notFound();
   const related = await relatedNews(article.category, article.id, 3);

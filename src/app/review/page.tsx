@@ -5,7 +5,7 @@ import { ReviewCard } from "@/components/ReviewCard";
 import { ReviewSortSelect } from "@/components/ReviewSortSelect";
 import { countReviews, listFilms, listReviews } from "@/lib/data";
 import { GENRES } from "@/lib/genres";
-import { parseReviewParams, REVIEW_CATEGORIES, reviewHref, SCORES, SORTS } from "@/lib/review-page";
+import { categoryPath, parseReviewParams, REVIEW_CATEGORIES, reviewHref, SCORES, SORTS } from "@/lib/review-page";
 
 export const metadata: Metadata = {
   title: "Review phim mới nhất",
@@ -65,7 +65,7 @@ export default async function ReviewsPage({ searchParams }: { searchParams: Prom
           <FilmGrid films={groups[0].films} empty="Chưa có phim thuộc loại này." />
         </section>
       ) : hasFilms ? (
-        groups.map(({ c, films }) => <FilmRow key={c.slug} title={c.name} films={films} href={reviewHref({ loai: c.slug, sapXep: sort })} />)
+        groups.map(({ c, films }) => <FilmRow key={c.slug} title={c.name} films={films} href={categoryPath(c.slug)} />)
       ) : (
         <p className="card mb-10 p-6 text-sm text-fg2">Chưa có phim.</p>
       )}

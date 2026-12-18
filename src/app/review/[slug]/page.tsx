@@ -7,6 +7,7 @@ import { Markdown } from "@/components/Markdown";
 import { ReviewBody } from "@/components/ReviewBody";
 import { Spoiler } from "@/components/Spoiler";
 import { WatchOptions } from "@/components/WatchOptions";
+import { watchEnabled } from "@/lib/features";
 import { getFilm, getReview } from "@/lib/data";
 import { reviewJsonLd } from "@/lib/jsonld";
 import { excerpt, formatDate } from "@/lib/text";
@@ -63,7 +64,7 @@ export default async function ReviewPage({ params }: Props) {
           <LikeButton reviewId={review.id} slug={review.slug} likes={review.likes} />
         </div>
       </article>
-      {film && (
+      {film && watchEnabled() && (
         <div>
           <WatchOptions options={film.watch_options} />
         </div>
