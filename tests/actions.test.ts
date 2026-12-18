@@ -20,6 +20,7 @@ const fake = vi.hoisted(() => ({
 vi.mock("next/cache", () => ({ revalidatePath: fake.revalidate }));
 vi.mock("next/navigation", () => ({ redirect: fake.redirect }));
 vi.mock("@/lib/env", () => ({ hasSupabase: true }));
+vi.mock("@/lib/post-images-server", () => ({ removeImageFiles: async () => {}, clearPostImages: async () => {} }));
 vi.mock("@/lib/supabase/server", () => {
   const update = { eq: () => update, select: async () => ({ data: fake.updated, error: null }) };
   const del = { eq: (...args: unknown[]) => (fake.deleteFilters.push(args), del), select: async () => ({ data: fake.deleted, error: fake.deleteError }) };

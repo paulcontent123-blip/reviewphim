@@ -26,7 +26,7 @@ export function MyPostItem({ post }: { post: Post & { status: string } }) {
           <PostActions postId={post.id} authorId={post.author_id} likes={post.likes} createdAt={post.created_at} hideShare />
         </>
       ) : (
-        <PostBlock id={post.id} body={post.body} spoiler={post.spoiler} authorId={post.author_id} likes={post.likes} createdAt={post.created_at} />
+        <PostBlock id={post.id} body={post.body} spoiler={post.spoiler} authorId={post.author_id} likes={post.likes} createdAt={post.created_at} images={post.images} authorName={post.author_name} />
       )}
     </article>
   );

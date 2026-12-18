@@ -6,6 +6,9 @@ import { isReportReason, POST_MAX, POST_MIN, POST_OFF_MESSAGE, postErrorMessage,
 import { canPostContent, CONTENT_OFF_MESSAGE, SELF_LIKE_MESSAGE } from "@/lib/content";
 import { nameFormatError, nameSaveError, normalizeName } from "@/lib/display-name";
 import { hasSupabase } from "@/lib/env";
+import { imagesEnabled } from "@/lib/features";
+import { cleanImagePaths, isOwnImagePath, POST_IMAGE_ERRORS, POST_IMAGE_MAX } from "@/lib/post-images";
+import { removeImageFiles } from "@/lib/post-images-server";
 import { sessionClient } from "@/lib/supabase/server";
 import { isUuid } from "@/lib/text";
 import type { WatchlistState } from "@/lib/types";
@@ -251,7 +254,12 @@ export async function createPost(_prev: ActionState, form: FormData): Promise<Ac
   const { data } = await db.auth.getUser();
   if (!data.user) return SIGN_IN;
   if (!(await canPostContent(db))) return { error: POST_OFF_MESSAGE };
-  const { error } = await db.from("posts").insert({ author_id: data.user.id, body, film_id: filmId || null, spoiler: form.get("spoiler") === "on" });
+  // Ảnh (T54 đợt 2): đã tải lên Storage từ trình duyệt; database kiểm tra lại chủ ảnh, dạng tên và file có thật.
+  const images = cleanImagePaths(form.getAll("images"));
+  if (images.length && !imagesEnabled()) return { error: "Tính năng đăng ảnh chưa bật." };
+  if (images.length > POST_IMAGE_MAX) return { error: POST_IMAGE_ERRORS.count };
+  if (images.some((p) => !isOwnImagePath(p, data.user.id))) return { error: postErrorMessage("post_image_invalid") };
+  const { error } = await db.from("posts").insert({ author_id: data.user.id, body, film_id: filmId || null, spoiler: form.get("spoiler") === "on", ...(images.length ? { images } : {}) });
   if (error) {
     console.error("createPost", error.message);
     return { error: postErrorMessage(error.message) };
@@ -310,12 +318,15 @@ export async function deleteMyPost(postId: string): Promise<ActionState> {
   const db = await sessionClient();
   const { data: auth } = await db.auth.getUser();
   if (!auth.user) return SIGN_IN;
+  // Lấy đường dẫn ảnh trước khi xóa bài, để xóa luôn file trong Storage (T54 đợt 2).
+  const withImages = imagesEnabled() ? (await db.from("posts").select("images").eq("id", postId).eq("author_id", auth.user.id).maybeSingle()).data : null;
   const { data, error } = await db.from("posts").delete().eq("id", postId).eq("author_id", auth.user.id).select("id");
   if (error) {
     console.error("deleteMyPost", error.message);
     return FAILED;
   }
   if (!data?.length) return POST_NOT_DELETED;
+  await removeImageFiles((withImages?.images as string[] | undefined) ?? []);
   revalidatePath("/cong-dong");
   revalidatePath("/ca-nhan");
   return { ok: true };

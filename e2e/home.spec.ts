@@ -49,8 +49,8 @@ test("ảnh lớn kiểu demo: cột 3 ô phim khác và nút Xem Phim", async (
 });
 
 for (const [heading, path, title, status] of [
-  ["Đang chiếu rạp", "/dang-chieu", "Phim đang chiếu rạp", "now_showing"],
-  ["Sắp chiếu", "/sap-chieu", "Phim sắp chiếu", "coming_soon"],
+  ["Phim chiếu rạp", "/review/loai/rap", "Review Phim chiếu rạp", "now_showing"],
+  ["Phim sắp chiếu", "/review/loai/sap-chieu", "Review Phim sắp chiếu", "coming_soon"],
   ["Xem trực tuyến", "/xem-truc-tuyen", "Phim xem trực tuyến", "streaming"],
 ] as const) {
   test(`nút Xem tất cả của khối ${heading} dẫn tới ${path}`, async ({ page }) => {

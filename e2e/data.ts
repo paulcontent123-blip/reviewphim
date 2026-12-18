@@ -51,6 +51,15 @@ async function call<T>(method: string, path: string, body?: unknown, key = env("
 }
 
 export const rows = <T>(query: string) => call<T[]>("GET", `/rest/v1/${query}`);
+/** Tên file ảnh bài (T54 đợt 2) trong thư mục của một người. Đọc thẳng Storage, không qua CDN nên không bị cache. */
+export async function storedImages(userId: string): Promise<string[]> {
+  const list = await call<{ name: string }[]>("POST", "/storage/v1/object/list/post-images", { prefix: userId, limit: 100 });
+  return list.map((o) => `${userId}/${o.name}`);
+}
+export async function removeStoredImages(userId: string): Promise<void> {
+  const names = await storedImages(userId);
+  if (names.length) await call("DELETE", "/storage/v1/object/post-images", { prefixes: names });
+}
 const drop = (query: string) => call("DELETE", `/rest/v1/${query}`);
 
 export async function assertPostingOn(): Promise<void> {
@@ -130,7 +139,7 @@ export async function extraUser(runId: string, tag: "pw" | "rt" | "pf1" | "pf2" 
 }
 
 /** Tài khoản cho test Cộng đồng (tag cd1 đến cd9). name null: chưa đặt tên hiển thị. */
-export async function communityUser<N extends string | null>(runId: string, tag: "cd1" | "cd2" | "cd3" | "cd4" | "cd5" | "cd6" | "cd7" | "cd8" | "cd9" | "ca1" | "ca2" | "ca3", name: N) {
+export async function communityUser<N extends string | null>(runId: string, tag: "cd1" | "cd2" | "cd3" | "cd4" | "cd5" | "cd6" | "cd7" | "cd8" | "cd9" | "cd10" | "cd11" | "cd12" | "cd13" | "ca1" | "ca2" | "ca3", name: N) {
   const email = `e2e-${runId}-${tag}@example.com`;
   const password = randomUUID();
   const { id } = await call<{ id: string }>("POST", "/auth/v1/admin/users", { email, password, email_confirm: true });

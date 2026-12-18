@@ -101,6 +101,8 @@ export function postErrorMessage(message: string): string {
   if (message.includes("post_needs_display_name")) return "Bạn cần đặt tên hiển thị trước khi đăng bài. Hãy đặt tên ở trang cá nhân.";
   if (message.includes("post_no_links")) return "Bài đăng chưa cho phép chèn liên kết.";
   if (message.includes("post_rate_limit")) return `Bạn đã đăng ${POSTS_PER_HOUR} bài trong một giờ qua. Hãy quay lại sau.`;
+  if (message.includes("post_image_invalid")) return "Ảnh không hợp lệ hoặc chưa tải lên xong. Hãy thêm lại ảnh.";
+  if (message.includes("posts_images_max")) return "Mỗi bài tối đa 3 ảnh.";
   if (message.includes("row-level security")) return POST_OFF_MESSAGE;
   return "Không đăng được, vui lòng thử lại.";
 }

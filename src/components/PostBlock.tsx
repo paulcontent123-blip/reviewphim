@@ -5,6 +5,7 @@ import { useState, useTransition } from "react";
 import { updateMyPost } from "@/app/actions";
 import { communityHref, POST_MAX, POST_MIN, splitHashtags } from "@/lib/community";
 import { PostActions } from "./PostActions";
+import { PostImages } from "./PostImages";
 import { Spoiler } from "./Spoiler";
 
 function Body({ text }: { text: string }) {
@@ -24,7 +25,7 @@ function Body({ text }: { text: string }) {
 }
 
 /** Nội dung bài và hàng hành động; chủ bài bấm "Sửa" thì nội dung thành ô sửa (nội dung, Spoiler). */
-export function PostBlock({ id, body, spoiler, authorId, likes, createdAt }: { id: string; body: string; spoiler: boolean; authorId: string; likes: number; createdAt: string }) {
+export function PostBlock({ id, body, spoiler, authorId, likes, createdAt, images, authorName = "người xem" }: { id: string; body: string; spoiler: boolean; authorId: string; likes: number; createdAt: string; images?: string[]; authorName?: string }) {
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState(body);
   const [spoil, setSpoil] = useState(spoiler);
@@ -90,9 +91,13 @@ export function PostBlock({ id, body, spoiler, authorId, likes, createdAt }: { i
         {spoiler ? (
           <Spoiler>
             <Body text={body} />
+            <PostImages paths={images} author={authorName} />
           </Spoiler>
         ) : (
-          <Body text={body} />
+          <>
+            <Body text={body} />
+            <PostImages paths={images} author={authorName} />
+          </>
         )}
       </div>
       <PostActions postId={id} authorId={authorId} likes={likes} createdAt={createdAt} onEdit={open} />

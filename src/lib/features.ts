@@ -9,3 +9,6 @@ export const watchEnabled = (raw: string | undefined = process.env.NEXT_PUBLIC_W
 
 /** Mục Tin tức: menu, khối ở trang chủ, /tin-tuc, sitemap. Trang quản trị tin vẫn dùng được. */
 export const newsEnabled = (raw: string | undefined = process.env.NEXT_PUBLIC_NEWS_ENABLED) => on(raw);
+
+/** Ảnh trong bình luận (T54 đợt 2): nút thêm ảnh, hiện ảnh trong bài, cột images khi đọc bài. Cần migration 0017 trước khi bật. */
+export const imagesEnabled = (raw: string | undefined = process.env.NEXT_PUBLIC_IMAGES_ENABLED) => on(raw);

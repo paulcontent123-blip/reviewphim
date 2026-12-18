@@ -1,7 +1,7 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { splitMyReviews } from "@/lib/profile";
-import type { Post } from "@/lib/data/community";
+import { type Post, postColumns } from "@/lib/data/community";
 
 export interface MyReview {
   id: string;
@@ -47,7 +47,7 @@ export async function getMyProfile(db: SupabaseClient, userId: string): Promise<
     db.from("posts").select("id", { count: "exact", head: true }).eq("author_id", userId),
     db
       .from("post_feed")
-      .select("id,body,spoiler,hashtags,likes,status,created_at,author_id,author_name,author_role,film_slug,film_title,edited_at")
+      .select(`${postColumns()},status`)
       .eq("author_id", userId)
       .order("created_at", { ascending: false })
       .limit(10),

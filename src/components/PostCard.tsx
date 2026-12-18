@@ -26,7 +26,7 @@ export function PostCard({ post }: { post: Post }) {
           {[post.film_title, post.film_year].filter(Boolean).join(" · ")}
         </Link>
       )}
-      <PostBlock id={post.id} body={post.body} spoiler={post.spoiler} authorId={post.author_id} likes={post.likes} createdAt={post.created_at} />
+      <PostBlock id={post.id} body={post.body} spoiler={post.spoiler} authorId={post.author_id} likes={post.likes} createdAt={post.created_at} images={post.images} authorName={post.author_name} />
     </article>
   );
 }

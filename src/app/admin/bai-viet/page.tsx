@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { PostImages } from "@/components/PostImages";
 import { PostStatusButton } from "@/components/admin/PostStatusButton";
 import { ReportedPostActions } from "@/components/admin/ReportedPostActions";
 import { reportReasonLabel } from "@/lib/community";
@@ -57,6 +58,9 @@ export default async function AdminPostsPage({ searchParams }: { searchParams: P
                     {p.spoiler && " · Có tiết lộ nội dung"}
                   </p>
                   <p className="mb-3 whitespace-pre-line break-words text-sm">{p.body}</p>
+                  <div className="mb-3">
+                    <PostImages paths={p.images} author={p.author_name} />
+                  </div>
                   <div className="mb-3 rounded-lg border border-crimson/30 bg-[rgba(197,48,48,0.05)] p-3 text-sm">
                     <p className="font-semibold text-crimson">{p.report_count} báo cáo chờ xử lý</p>
                     <ul className="mt-1 list-disc pl-5 text-fg2">

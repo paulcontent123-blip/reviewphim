@@ -20,7 +20,8 @@ import { showDemoSections } from "@/lib/demo-sections";
 import { filmFacts, filmTags, heroTags, originalLine } from "@/lib/film-detail";
 import { heroThumbs, pickHero, platformTag, thumbInfo } from "@/lib/home";
 import { ADMIN_NAV, adminNavActive, formatCount, relativeTime } from "@/lib/admin-dashboard";
-import { newsEnabled, watchEnabled } from "@/lib/features";
+import { imagesEnabled, newsEnabled, watchEnabled } from "@/lib/features";
+import { checkSourceImage, cleanImagePaths, fitSize, imagePath, imageUrl, isOwnImagePath, POST_IMAGE_ERRORS, POST_IMAGE_SOURCE_MAX } from "@/lib/post-images";
 import { avatarLetter, navItems } from "@/lib/nav";
 import { applyMarkdown, wordCount } from "@/lib/news-editor";
 import { BULK_ACTIONS, featuredSplit, isBulkAction, isoToVnLocal, monthRange, NEWS_CATEGORIES, newsExcerpt, newsState, parseAdminNewsQuery, parseMuc, parseNewsForm, parseQuickEdit, parseTag, parseTags, parseThang, readMinutes, safeBack, newsSlug, vnLocalToIso } from "@/lib/news";
@@ -1125,5 +1126,41 @@ describe("công tắc ẩn xem phim và tin tức (T54)", () => {
   it("tắt tin tức thì menu không có mục Tin tức, kể cả bản xem trước và khi đã có bài", () => {
     expect(navItems(true, true, true, false).map((i) => i.href)).toEqual(["/", "/review", "/cong-dong", "/watchlist"]);
     expect(navItems(true, true, true, true).map((i) => i.href)).toContain("/tin-tuc");
+  });
+});
+
+describe("ảnh trong bình luận (T54 đợt 2)", () => {
+  const U = "a1111111-1111-4111-8111-111111111111";
+  const F = "b2222222-2222-4222-8222-222222222222";
+  it("công tắc ảnh mặc định tắt", () => {
+    expect(imagesEnabled(undefined)).toBe(false);
+    expect(imagesEnabled("true")).toBe(true);
+  });
+  it("kiểm tra file chọn: loại và dung lượng", () => {
+    expect(checkSourceImage({ type: "image/png", size: 1000 })).toBeNull();
+    expect(checkSourceImage({ type: "image/webp", size: POST_IMAGE_SOURCE_MAX })).toBeNull();
+    expect(checkSourceImage({ type: "image/gif", size: 1000 })).toBe(POST_IMAGE_ERRORS.type);
+    expect(checkSourceImage({ type: "application/pdf", size: 1000 })).toBe(POST_IMAGE_ERRORS.type);
+    expect(checkSourceImage({ type: "image/jpeg", size: POST_IMAGE_SOURCE_MAX + 1 })).toBe(POST_IMAGE_ERRORS.source);
+  });
+  it("thu nhỏ giữ tỉ lệ, không phóng to", () => {
+    expect(fitSize(800, 600)).toEqual({ width: 800, height: 600 });
+    expect(fitSize(3200, 1600)).toEqual({ width: 1600, height: 800 });
+    expect(fitSize(1000, 4000)).toEqual({ width: 400, height: 1600 });
+    expect(fitSize(1600, 1600)).toEqual({ width: 1600, height: 1600 });
+    expect(fitSize(10000, 1)).toEqual({ width: 1600, height: 1 });
+  });
+  it("đường dẫn: đúng thư mục của người dùng và đuôi webp", () => {
+    const p = imagePath(U, F);
+    expect(p).toBe(`${U}/${F}.webp`);
+    expect(isOwnImagePath(p, U)).toBe(true);
+    expect(isOwnImagePath(p, F)).toBe(false);
+    expect(isOwnImagePath(`${U}/${F}.png`, U)).toBe(false);
+    expect(isOwnImagePath(`${U}/../${F}.webp`, U)).toBe(false);
+    expect(isOwnImagePath(`${U}/x/${F}.webp`, U)).toBe(false);
+  });
+  it("địa chỉ ảnh công khai và làm sạch danh sách", () => {
+    expect(imageUrl("u/f.webp", "https://abc.supabase.co")).toBe("https://abc.supabase.co/storage/v1/object/public/post-images/u/f.webp");
+    expect(cleanImagePaths(["a", " a ", "", null, "b"])).toEqual(["a", "b"]);
   });
 });

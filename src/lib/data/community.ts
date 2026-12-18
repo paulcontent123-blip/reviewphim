@@ -1,6 +1,7 @@
 import "server-only";
 import { cache } from "react";
 import { POSTS_PER_PAGE, type CommunityMuc } from "@/lib/community";
+import { imagesEnabled } from "@/lib/features";
 import { hasSupabase } from "@/lib/env";
 import { publicClient } from "@/lib/supabase/public";
 
@@ -19,6 +20,8 @@ export interface Post {
   film_year?: number | null;
   /** Có khi chủ bài đã sửa nội dung hoặc Spoiler (migration 0015). */
   edited_at?: string | null;
+  /** Đường dẫn ảnh trong bucket post-images (migration 0017); chỉ đọc khi bật công tắc ảnh. */
+  images?: string[];
 }
 
 export interface TagCount {
@@ -35,7 +38,9 @@ export interface FilmOption {
   title: string;
 }
 
-const COLUMNS = "id,body,spoiler,hashtags,likes,created_at,author_id,author_name,author_role,film_slug,film_title,edited_at";
+const BASE_COLUMNS = "id,body,spoiler,hashtags,likes,created_at,author_id,author_name,author_role,film_slug,film_title,edited_at";
+/** Cột images chỉ có sau migration 0017, nên chỉ đọc khi công tắc ảnh bật. */
+export const postColumns = () => (imagesEnabled() ? `${BASE_COLUMNS},images` : BASE_COLUMNS);
 
 type DbError = { code?: string; message: string } | null;
 
@@ -63,7 +68,7 @@ export async function listPosts({
   before?: string | null;
 }): Promise<{ posts: Post[]; hasMore: boolean }> {
   if (!hasSupabase) return { posts: [], hasMore: false };
-  let query = publicClient().from("post_feed").select(COLUMNS).eq("status", "published");
+  let query = publicClient().from("post_feed").select(postColumns()).eq("status", "published");
   if (tag) query = query.contains("hashtags", [tag]);
   if (phim) query = query.eq("film_slug", phim);
   if (muc === "thao-luan") query = query.is("film_id", null);

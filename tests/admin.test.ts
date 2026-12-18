@@ -13,6 +13,7 @@ const fake = vi.hoisted(() => ({
 
 vi.mock("next/cache", () => ({ revalidatePath: (path: string) => fake.revalidated.push(path) }));
 vi.mock("@/lib/env", () => ({ hasSupabase: true }));
+vi.mock("@/lib/post-images-server", () => ({ removeImageFiles: async () => {}, clearPostImages: async () => {} }));
 vi.mock("@/lib/supabase/server", () => {
   const result = async () => ({ data: fake.error ? null : fake.returned, error: fake.error });
   const chain = { eq: () => chain, select: result };
